@@ -1,0 +1,81 @@
+The program:
+There is a program pair that includes a client (what we type into) and a server (the program that holds the files)
+You can list folders, make folders, upload and download files. SiFT defines their communication.
+
+The problem: 
+The information is transmitted as plain bytes, so anyone who can observe the connection, can see the password ad the files
+unchanged. For example, when practicing with version 0.5, we observed that the login message 616c6963650a616161 is just
+a hex representation of "alice /n aaa".
+
+The goal:
+Add a protection layer that prevents the attacker from seeing the messages,changing them or replaying, without being caught.
+Message Transfer Protocol (MTP) is responsible for it, because this is where the protection takes place, so we will be changing
+siftmtp.py to achieve this objective.
+
+Design choices and approach:
+Encrypting a message is not enough because even when the message looks like a sequwnce of random bytes, the attacker can 
+flip some bits in it, which will prevent proper decryption. To solve this issue, we need to use MACs because they act as 
+digital fingerprints and check whether the message came from the correct sender unchanged. AES-GCM encrypts the message
+and produces a MAC. The message also needs to be protected against replay attacks, because the attacker can record a valid
+message and send it again later. It can be accepted given the valid MAC, but to prevent it, we need to use number sequencing. 
+
+Code exploration:
+
+Before changing siftmtp.py, we ran the original v0.5, which gave us a baseline and taught us how the messages are shaped. 
+
+We start by running the unmodified v0.5 server and client in two terminals
+    cd SiFTv0.5/server
+    python3 server.py 2>&1 | tee server.log
+
+    cd SiFTv0.5/client
+    python3 client.py
+Logged in as alice with password aaa, then ran pwd, ls, mkd, upl test_1.txt and dnl test_1.txt.
+
+Specifically, we found that:
+
+- Each message had a 6-byte header (ver, typ, len) followed by the payload. 
+- The login request body is just alice\naaa in plain hex, and file contents are readable too. 
+- Files are cut into 1024-byte pieces (a 2369-byte file went as 1024 + 1024 + 321), and the type code marks which piece is the last.
+- The responses contain a hash of the request they answer, which is how the programs check each other.
+- Files are sent in 1024-byte fragments, so the 2369-byte test_1.txt went as 1024 + 1024 + 321 bytes,
+  with type 0200 for the first two fragments and 0201 marking the last one. 
+
+We also compared with the v0.6 spec and noticed that the login response in v0.5 was identical to the one in the v0.6 spec’s example.
+ That told us the other protocols stay unchanged and only the envelope changes.
+
+ New implementation:
+
+ 1) Every new message now has:    header (16 bytes) | encrypted payload | MAC (12 bytes)
+ 2) The header has six fields:
+    ver: the version (00 06).
+    typ: what kind of message this is (login, command, upload fragment and so on).
+    len: the total length of the message, so the receiver knows how many bytes to read.
+    sqn: the sequence number (the anti-replay counter).
+    rnd: 6 fresh random bytes (used to build the nonce).
+    rsv: reserved for the future, zeros for now.
+
+3) The header is not encrypted, because the receiver needs to read it to know what to do. But it is covered by the MAC, 
+so changing even one header bit is detected. Each message grows by 22 bytes compared to v0.5 (10 more header bytes plus the 12-byte MAC).
+
+4) Sending a message (send_msg)
+    Increase my own sequence counter (the first message is number 1).
+    Make 6 fresh random bytes.
+    Build the header.
+    Create the AES-GCM “machine” with the key and the nonce (sqn + rnd).
+    Feed it the header so the MAC covers it.
+    Encrypt the payload, which gives the encrypted payload and the MAC.
+    Send header + encrypted payload + MAC.
+
+5) Receiving a message (receive_msg)
+    Read the 16 header bytes, then check the version and type are valid.
+    Read the rest of the message (the length says how much). The last 12 bytes are the MAC.
+    Check the sequence number is higher than the last accepted one.
+    Rebuild the nonce and run AES-GCM: it checks the MAC and decrypts in one step. If the MAC is wrong, it refuses.
+    Only if every check passed, remember the new sequence number and return the decrypted payload.  
+
+    If any of this fails, the message is dropped, and the connection is closed.
+
+6) Each side has two counters (sliding window?)
+
+7) Checking it works:
+- trying replays, trying same messages, etc.

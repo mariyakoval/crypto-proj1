@@ -1,0 +1,276 @@
+\documentclass[11pt,a4paper]{article}
+ 
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+ 
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{gray!10},
+  frame=single,
+  rulecolor=\color{gray!40},
+  breaklines=true,
+  columns=fullflexible
+}
+ 
+\title{Securing SiFT}
+\author{}
+\date{}
+ 
+\begin{document}
+\maketitle
+ 
+%---------------------------------------------------------------
+\section{The Program}
+ 
+The system works as a program pair consisting of a client, where we type in the input
+and a server, which holds the files. Users can list folders, make and delete folders 
+and files, and upload and download files. The communication between the two programs 
+is defined by the Simple File Transfer Protocol (SiFT). SiFT consists of the Message 
+Transfer Protocol (MTP), which sends and receives every message, and four protocols 
+built on top of it, including Login, Commands, Upload and Download. 
+Version 0.5 has no cryptographic protection, so version 0.6 adds protection inside the MTP.
+ 
+\section{The Problem}
+ 
+In version 0.5, information is transmitted as plain bytes, so anyone who can observe 
+the connection can see the password and the files unchanged. For example, when 
+practicing with version 0.5, we observed that the login message \texttt{616c6963650a616161} 
+is just the hex representation of \texttt{alice\textbackslash naaa}. Moreover, 
+nothing prevents an attacker from modifying messages or from recording a valid 
+message and sending it again later.
+ 
+%---------------------------------------------------------------
+\section{The Goal}
+ 
+The goal is to add a protection layer so that an attacker cannot read messages, 
+change or replay them without being caught. MTP is responsible for this: every 
+other protocol hands its messages to the MTP, so protecting the MTP protects
+everything above it. Therefore, we will
+ 
+\begin{itemize}
+  \item rewrite \texttt{siftprotocols/siftmtp.py} to implement the v0.6 specification (AES-GCM)
+  \item modify \texttt{client.py} and \texttt{server.py} so that they pass a static AES key to the MTP.
+\end{itemize}
+ 
+The Login, Commands, Upload and Download protocols remain unchanged. 
+The key is static (32 zero bytes, with which the example messages of the specification 
+can be reproduced).
+ 
+%---------------------------------------------------------------
+\section{Design choices and approach}
+ 
+1) An attacker who cannot read a message can still flip bits in the encrypted bytes. 
+Decryption does not fail in this case because the receiver obtains a slightly different 
+plaintext. To detect this, we use a message authentication MAC. 
+The receiver recomputes it, and if even one bit differs, the message is rejected. 
+Only someone who knows the key can produce a valid MAC. 
+AES-GCM encrypts the message and produces the MAC in one step. 
+It can also authenticate additional data that is not encrypted, which we use for the message header.
+ 
+2) AES-GCM needs a nonce, which is a value that must not repeat for two messages encrypted with the same key. 
+We build it from the sequence number and 6 fresh random bytes.
+ 
+3) An attacker can record a valid message and send it again later and it would be accepted, 
+because its MAC is still valid. To prevent this, every message carries a sequence number, 
+and the receiver only accepts a number that is higher than the last one it accepted.
+ 
+%---------------------------------------------------------------
+\section{Code Exploration}
+ 
+Before changing \texttt{siftmtp.py}, we ran the original v0.5, 
+which gave us a baseline and showed how the messages are shaped. 
+We started the unmodified v0.5 server and client in two terminals:
+ 
+\begin{lstlisting}[language=bash]
+# terminal 1
+cd SiFTv0.5/server
+python3 server.py 2>&1 | tee server.log
+ 
+# terminal 2
+cd SiFTv0.5/client
+python3 client.py
+\end{lstlisting}
+ 
+We logged in as \texttt{alice} with password \texttt{aaa}, then ran \texttt{pwd}, 
+\texttt{ls}, \texttt{mkd}, \texttt{upl test\_1.txt} and \texttt{dnl test\_1.txt}. 
+We found that:
+ 
+\begin{itemize}
+  \item Each message had a 6-byte header (\texttt{ver}, \texttt{typ}, \texttt{len}) 
+  followed by the payload.
+  \item The payload is plaintext: the login request body is just \texttt{alice\textbackslash naaa} 
+  in plain hex, and file contents are readable too.
+  \item Files are sent in 1024-byte fragments, so the 2369-byte \texttt{test\_1.txt} went as $1024 + 1024 + 321$ 
+  bytes, with type \texttt{0200} for the first two fragments and \texttt{0201} marking the last one.
+  \item The responses contain the SHA-256 hash of the request they answer, and the same file hash appears 
+  in the upload request, the upload response and the download response.
+   This is how the programs check each other.
+\end{itemize}
+ 
+%---------------------------------------------------------------
+\section{Project Structure}
+ 
+The implementation lives in a copy of the original code, so that v0.5 stays available.
+ 
+\begin{lstlisting}
+Project 1/
+  prj01-instructions.txt, SiFT v0.5 / v0.6 specification.md
+  requirements.txt       
+  SiFTv0.5/          ----------          original code, kept untouched
+  SiFTv0.6/          ----------          our implementation
+    client/
+      client.py            
+      siftprotocols/           
+      test_1.txt, test_2.txt  
+    server/
+      server.py               
+      siftprotocols/         
+      users.txt, users/     
+      test_mtp.py          
+\end{lstlisting}
+ 
+\begin{center}
+\begin{tabular}{@{}p{4.6cm}p{10cm}@{}}
+  \toprule
+  \textbf{File} & \textbf{Change for v0.6} \\
+  \midrule
+  \texttt{siftmtp.py} & Rewritten: 16-byte header, AES-GCM encryption, 12-byte MAC, sequence numbers. \\
+  \texttt{client.py}, \texttt{server.py} & Small edits: define the static key and pass it to \texttt{SiFT\_MTP(socket, key)}. The server also sets \texttt{SO\_REUSEADDR}, so that it can be restarted immediately. \\
+  \texttt{test\_mtp.py} & Tests of the MTP. \\
+  \bottomrule
+\end{tabular}
+\end{center}
+ 
+The client and the server each have their own copy of \texttt{siftprotocols/}, and the 
+two copies are identical.
+ 
+\begin{lstlisting}[language=bash]
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+ 
+# terminal 1
+cd SiFTv0.6/server
+python3 -u server.py 2>&1 | tee server.log
+ 
+# terminal 2
+cd SiFTv0.6/client
+python3 client.py
+ 
+# tests
+python3 test_mtp.py
+\end{lstlisting}
+ 
+%---------------------------------------------------------------
+\section{New implementation}
+ 
+\begin{enumerate}[label=\arabic*)]
+ 
+  \item Every new message now has the following layout:
+  \begin{center}
+    \texttt{header (16 bytes) $\mid$ encrypted payload $\mid$ MAC (12 bytes)}
+  \end{center}
+ 
+  \item The header has six fields:
+  \begin{center}
+  \begin{tabular}{@{}llp{8cm}@{}}
+    \toprule
+    \textbf{Field} & \textbf{Size} & \textbf{Meaning} \\
+    \midrule
+    \texttt{ver} & 2 & The version (\texttt{00 06}). \\
+    \texttt{typ} & 2 & What kind of message this is (login, command, upload fragment, and so on). \\
+    \texttt{len} & 2 & The total length of the message, so the receiver knows how many bytes to read. \\
+    \texttt{sqn} & 2 & The sequence number (the anti-replay counter). \\
+    \texttt{rnd} & 6 & Fresh random bytes (used to build the nonce). \\
+    \texttt{rsv} & 2 & Reserved for the future, zeros for now. \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+ 
+  \item The header is not encrypted, because the receiver needs to read it to know 
+  what to do. However, it is covered by the MAC, so changing even one header bit is 
+  detected. Each message grows by 22 bytes compared to v0.5 
+  (10 more header bytes plus the 12-byte MAC).
+ 
+  \item The key is a static 32-byte value (32 zero bytes), defined in \texttt{client.py} 
+  and \texttt{server.py} and passed to the MTP. 
+  AES-GCM uses the nonce $\texttt{sqn} \,\Vert\, \texttt{rnd}$ (8 bytes) 
+  and a 12-byte MAC, and the header is given to it as additional authenticated data.
+ 
+  \item Sending a message (\texttt{send\_msg}):
+  \begin{enumerate}[label=\alph*.]
+    \item Increase my own sequence counter (the first message is number 1).
+    \item Make 6 fresh random bytes.
+    \item Build the header.
+    \item Create the AES-GCM cipher with the key and the nonce sqn + rnd.
+    \item Feed it the header so the MAC covers it.
+    \item Encrypt the payload, which gives the encrypted payload and the MAC.
+    \item Send header $+$ encrypted payload $+$ MAC.
+  \end{enumerate}
+ 
+  \item Receiving a message (\texttt{receive\_msg}):
+  \begin{enumerate}[label=\alph*.]
+    \item Read the 16 header bytes, then check that the version and type are valid.
+    \item Read the rest of the message (the length says how much). 
+    The last 12 bytes are the MAC.
+    \item Check that the sequence number is higher than the last accepted one.
+    \item Rebuild the nonce and run AES-GCM: it checks the MAC and decrypts 
+    in one step. If the MAC is wrong, it refuses.
+    \item Only if every check passed, remember the new sequence number and return the 
+    decrypted payload.
+  \end{enumerate}
+  If any of this fails, the message is dropped and the connection is closed.
+ 
+  \item Each side keeps the number of the last message it sent and the number of the 
+  last message it accepted. The receiver updates its counter only after all checks, 
+  have passed. The \texttt{sqn} field has 2 bytes, so a connection can carry at most 
+  65535 messages per direction.
+ 
+\end{enumerate}
+ 
+%---------------------------------------------------------------
+\section{Testing and results}
+\label{sec:testing}
+ 
+We checked the implementation in four ways.
+ 
+\begin{itemize}
+  \item \textbf{Specification examples.} Seven example messages from the v0.6 
+  specification (login request and response, \texttt{lst} response, \texttt{upl} 
+  request and response, upload response, and the download request) are reproduced 
+  byte for byte by \texttt{send\_msg} (with the random bytes fixed to the values 
+  in the example), and decrypted correctly by \texttt{receive\_msg}. 
+  A match to the byte confirms the details: nonce layout, what the MAC covers and the tag length.
+  \item \textbf{Attacks.} Each of the following is rejected and the connection is closed: 
+  a flipped bit in the encrypted payload, the MAC, the random bytes or the header; 
+  a wrong version; an unknown message type; an invalid length; a replayed message; 
+  a message with an older sequence number; and a wrong key.
+  \item \textbf{Round trips.} Sequence numbers count up independently in both directions, 
+  and an empty payload and a full 1024-byte fragment are handled correctly.
+  \item \textbf{Full session.} Login, \texttt{pwd}, \texttt{mkd}, \texttt{ls}, upload and 
+  download of \texttt{test\_2.txt} work with the real client and server, and the hash 
+  of the uploaded file matches the original. The login request is now 37 bytes (15 in v0.5) 
+  and a full file fragment is 1052 bytes (1030 in v0.5), and the hex dump of the message 
+  body is ciphertext instead of readable bytes.
+\end{itemize}
+ 
+All 26 checks of \texttt{test\_mtp.py} pass.
+ 
+%---------------------------------------------------------------
+\section{Limitations}
+ 
+\begin{itemize}
+  \item The key is static and public (32 zero bytes), so anyone who knows it can decrypt the traffic. 
+  \item Because the key and the counters are the same for every connection, a message recorded in one 
+  connection could be replayed in a later one. 
+  \item The header is authenticated but not encrypted, so an eavesdropper still sees message types and lengths.
+  \item The login response contains the hash of the request, which anyone can compute, so the server is not authenticated by it.
+\end{itemize}
+ 
+\end{document}
