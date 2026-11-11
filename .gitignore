@@ -4,3 +4,6 @@ __pycache__/
 server.log
 .DS_Store
 .ipynb_checkpoints/
+# uploaded files on the server; keep only the empty user folders
+SiFTv0.*/server/users/*/*
+!SiFTv0.*/server/users/*/.gitkeep
