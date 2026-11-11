@@ -189,8 +189,9 @@ class SiFT_MTP:
 		if self.DEBUG:
 			print('MTP message to send (' + str(msg_size) + '):')
 			print('HDR (' + str(len(msg_hdr)) + '): ' + msg_hdr.hex())
-			print('BDY (' + str(len(msg_payload)) + '): ')
-			print(msg_payload.hex())
+			print('EPD (' + str(len(msg_epd)) + '): ')
+			print(msg_epd.hex())
+			print('MAC (' + str(len(msg_mac)) + '): ' + msg_mac.hex())
 			print('------------------------------------------')
 		# DEBUG 
 
