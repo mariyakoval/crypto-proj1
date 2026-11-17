@@ -18,17 +18,22 @@ class SiFT_MTP:
 		self.version_major = 0
 		self.version_minor = 6
 		self.msg_hdr_ver = b'\x00\x06'
+
+		# MTP header layout with ver | typ | len | sqn | rnd | rsv
 		self.size_msg_hdr = 16
 		self.size_msg_hdr_ver = 2
 		self.size_msg_hdr_typ = 2
 		self.size_msg_hdr_len = 2
 		self.size_msg_hdr_sqn = 2 # sequence number
-		self.size_msg_hdr_rnd = 6 # random bytes
+		self.size_msg_hdr_rnd = 6 # random bytes, used as part of GCM nonce
 		self.size_msg_hdr_rsv = 2 # reserved bytes for future use
+		self.msg_hdr_rsv = b'\x00\x00' # reserved bytes for future use value field
+		
 		self.size_msg_mac = 12 # size of the MAC tag
-		self.msg_hdr_rsv = b'\x00\x00' # reserved bytes for future use
+
 		self.max_msg_size = 0xFFFF # len field is 2 bytes
 		self.max_sqn = 0xFFFF # sqn field is 2 bytes
+
 		self.type_login_req =    b'\x00\x00'
 		self.type_login_res =    b'\x00\x10'
 		self.type_command_req =  b'\x01\x00'
@@ -175,8 +180,8 @@ class SiFT_MTP:
 		msg_size = self.size_msg_hdr + len(msg_payload) + self.size_msg_mac # total message size = header + payload + mac
 		if msg_size > self.max_msg_size:
 			raise SiFT_MTP_Error('Message size exceeds maximum allowed size')
-		msg_hdr_sqn = sqn.to_bytes(self.size_msg_hdr_sqn, byteorder='big')
-		msg_hdr_rnd = get_random_bytes(self.size_msg_hdr_rnd)
+		msg_hdr_sqn = sqn.to_bytes(self.size_msg_hdr_sqn, byteorder='big') # sequence number field in the message header
+		msg_hdr_rnd = get_random_bytes(self.size_msg_hdr_rnd) # random bytes for the nonce
 		msg_hdr_len = msg_size.to_bytes(self.size_msg_hdr_len, byteorder='big')
 		msg_hdr = self.msg_hdr_ver + msg_type + msg_hdr_len + msg_hdr_sqn + msg_hdr_rnd + self.msg_hdr_rsv
 

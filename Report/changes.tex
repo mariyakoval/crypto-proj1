@@ -1,0 +1,132 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\setlist{nosep,leftmargin=*}
+\newcolumntype{A}{>{\raggedright\arraybackslash}p{4.8cm}}
+\newcolumntype{B}{>{\raggedright\arraybackslash}p{\dimexpr\linewidth-4.8cm-2\tabcolsep\relax}}
+\newcolumntype{C}{>{\raggedright\arraybackslash}p{4.3cm}}
+\newcolumntype{D}{>{\raggedright\arraybackslash}p{\dimexpr\linewidth-4.3cm-2\tabcolsep\relax}}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+
+\begin{document}
+{\Large\bfseries SiFT v0.6: Changes, Reasoning and Test Results\par}
+\vspace{2pt}{\small 17 November 2026\par}
+
+\section*{Summary}
+We upgraded SiFT's Message Transfer Protocol (MTP) from v0.5 (plaintext) to v0.6, which protects
+every message with AES-256-GCM, as the v0.6 specification requires. The Login, Commands, Upload and
+Download protocols are unchanged, as the specification also requires. We then fixed several
+repository problems that stopped the project matching its README. All tests pass: 26/26 unit
+checks, plus a full client/server session covering every shell command.
+
+\section{\texorpdfstring{Protocol changes (v0.5 $\rightarrow$ v0.6)}{Protocol changes (v0.5 to v0.6)}}
+All protocol changes are in \texttt{siftprotocols/siftmtp.py}. The client and server use identical
+copies of this file. The only other change is that \texttt{client.py} and \texttt{server.py} now pass the key to MTP.
+
+{\small\begin{longtable}{@{}AB@{}}
+\toprule
+\textbf{Change} & \textbf{Reasoning} \\
+\midrule
+Header grows from 6 to 16 bytes (adds \texttt{sqn}, \texttt{rnd}, \texttt{rsv}); version \texttt{00 06}
+  & Required message format. \texttt{sqn} and \texttt{rnd} form the nonce, and \texttt{rsv} is
+    always \texttt{00 00}. \\
+AES-256-GCM with the static all-zero key, nonce = \texttt{sqn}\,\texttt{||}\,\texttt{rnd}, 12-byte tag
+  & Gives confidentiality, integrity and authenticity in one primitive. Each \texttt{rnd} is
+    6 fresh bytes from \texttt{get\_random\_bytes}, and \texttt{sqn} increases within a
+    connection, so a nonce never repeats within a connection. \\
+Whole header passed as associated data (\texttt{cipher.update(hdr)})
+  & The tag also covers the header fields that are sent unencrypted (type, length, sequence
+    number), so changing any of them makes verification fail. \\
+Sequence numbers: sending starts at 1; a received \texttt{sqn} must be greater than the last accepted one
+  & Detects replayed or reordered messages. The receive counter is updated only after the MAC
+    verifies, so a forged message cannot move it forward. \\
+Messages that fail a check are dropped silently and the connection is closed (\texttt{reject\_msg})
+  & The specification forbids MTP error replies. Sending none also gives an attacker
+    nothing to learn from. \\
+Bounds checks: length $\geq$ 16+12; size $\leq$ \texttt{0xFFFF}; stop at \texttt{sqn} = \texttt{0xFFFF}; key = 32 bytes
+  & Rejects malformed lengths before decryption. Prevents the 2-byte length and sequence-number
+    fields from overflowing, and catches a misconfigured key at startup. \\
+\texttt{client.py} and \texttt{server.py} pass the key \texttt{bytes(32)} to MTP
+  & The specification fixes this key for v0.6. Passing it as a parameter means a future
+    version can supply a negotiated key without changing MTP. \\
+Debug output prints EPD and MAC instead of plaintext body
+  & Shows what is actually sent over the network, which makes the encryption visible in logs. \\
+\bottomrule
+\end{longtable}}
+
+\newpage
+\section{Repository fixes}
+{\small\begin{longtable}{@{}AB@{}}
+\toprule
+\textbf{Change} & \textbf{Reasoning} \\
+\midrule
+Restored \texttt{test\_mtp.py} in \texttt{SiFTv0.6/server/}
+  & The cleanup commit had deleted it (as \texttt{test.py}), but the README tells readers to run it. \\
+Re-created empty \texttt{users/} folders for alice, bob and charlie (v0.5 and v0.6)
+  & The server stores each user's files there, and git does not track empty folders. Without
+    them, uploads fail on a fresh clone. \\
+\texttt{.gitignore} ignores files under \texttt{users/*/}
+  & Stops test uploads from being committed. \\
+Synced the v0.6 client \texttt{siftmtp.py} with the server copy
+  & A later commit added comments to the server copy only. The two copies should be identical. \\
+Restored the v0.5 client \texttt{siftmtp.py}
+  & A whitespace-only edit had changed v0.5, which should stay untouched as the baseline. \\
+Removed three uploaded test files from git
+  & They were committed despite the ignore rule. They remain on disk. \\
+\bottomrule
+\end{longtable}}
+
+\section{Testing}
+\textbf{Unit tests} (\texttt{test\_mtp.py}): \textbf{26/26 passed}.
+\begin{itemize}
+  \item 7 test vectors from the specification: \texttt{send\_msg} reproduces the same bytes, and
+        \texttt{receive\_msg} recovers the same payload.
+  \item Round trips, including a 1024-byte fragment and an empty payload.
+  \item Rejection (connection closed) for a flipped bit in the encrypted payload, MAC, nonce or
+        header; a v0.5 version number; an unknown message type; a length that is too small; a replayed
+        message; an out-of-order message; and the wrong key.
+\end{itemize}
+
+\textbf{End-to-end}: we drove the real \texttt{client.py} against \texttt{server.py} as \texttt{alice}.
+
+{\small\begin{longtable}{@{}CD@{}}
+\toprule
+\textbf{Step} & \textbf{Result} \\
+\midrule
+Login \texttt{alice/aaa} & Success. Headers on the wire start with \texttt{00 06}, and sequence numbers start at \texttt{00 01}. \\
+\texttt{pwd}, \texttt{mkd}, \texttt{cd}, \texttt{cd ..} & Success \\
+\texttt{upl test\_1.txt}, \texttt{ls} & Uploaded, and the file appears in the listing \\
+\texttt{dnl test\_1.txt} & Downloaded. SHA-256 \texttt{3fbfcb4c\ldots666e5c} matches the original \\
+\texttt{del} folder and file, \texttt{ls}, \texttt{bye} & Both deleted, the folder is empty again, clean exit \\
+v0.5 client $\rightarrow$ v0.6 server & Login never accepted \\
+\bottomrule
+\end{longtable}}
+
+\section{Known limitations}
+\begin{itemize}
+  \item \textbf{Static key.} Anyone with the code has the key, so v0.6 only protects against
+        attackers who don't have it. A key exchange is planned for a later version.
+  \item \textbf{Replay across connections.} Sequence numbers restart at 1 on every connection
+        and the key never changes, so a recorded session could be replayed on a new connection.
+        Per-session keys would fix this.
+  \item \textbf{Short messages stall the connection.} The receiver waits for a full 16-byte header.
+        A shorter message, such as a 15-byte v0.5 login, is never parsed or rejected; the connection
+        just waits until one side closes it. A socket timeout would fix this.
+  \item \textbf{Message limit.} The 2-byte sequence number allows at most 65,535 messages in each
+        direction per connection. After that, MTP refuses to send.
+\end{itemize}
+
+\end{document}
