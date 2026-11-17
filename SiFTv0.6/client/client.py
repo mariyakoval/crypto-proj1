@@ -9,8 +9,8 @@ from siftprotocols.siftupl import SiFT_UPL, SiFT_UPL_Error
 from siftprotocols.siftdnl import SiFT_DNL, SiFT_DNL_Error
 
 # ----------- CONFIG -------------
-server_ip = '127.0.0.1' # localhost
-# server_ip = '192.168.x.y'
+# server_ip = '127.0.0.1' # localhost
+server_ip = '192.168.20.64'
 server_port = 5150
 static_key = bytes(32) # static key for SiFT_MTP, must be 32 bytes (256 bits)
 # --------------------------------

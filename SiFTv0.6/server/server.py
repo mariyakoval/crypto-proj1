@@ -13,8 +13,8 @@ class Server:
         self.server_usersfile_rec_delimiter = '\n'
         self.server_usersfile_fld_delimiter = ':'
         self.server_rootdir = './users/'
-        self.server_ip = socket.gethostbyname('localhost')
-        # self.server_ip = socket.gethostbyname(socket.gethostname())
+        # self.server_ip = socket.gethostbyname('localhost')
+        self.server_ip = "192.168.20.26"
         self.server_port = 5150
         self.static_key = bytes(32) # static key for SiFT_MTP, must be 32 bytes (256 bits)
         # -------------------------------------------------------------
