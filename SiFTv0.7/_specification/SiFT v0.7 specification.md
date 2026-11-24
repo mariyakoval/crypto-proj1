@@ -95,30 +95,43 @@ The message types and bodies are:
 
 When a connection is established, the client sends init_client_hello before any MTP message:
 1. Client hello: The client generates a X25519 key pair and a fresh 32-byte nonce. It sends its public key and nonce in an init_client_hello message (72 bytes total).
-2. Server hello: The server validates the client message, generates its own  X25519 key pair and 32-byte nonce, and loads its long-term Ed25519 key pair. It sends its X25519 public key, nonce, Ed25519 public key, and a 64-byte signature (168 bytes total). The signature covers the protocol identifier, the complete client hello, and the unsigned server hello.
+2. Server hello: The server validates the client message, generates its own  X25519 key pair and 32-byte nonce, and loads its long-term Ed25519 key pair. It sends its X25519 public key, nonce, Ed25519 public key, and a 64-byte signature (168 bytes total). The signature covers the protocol identifier, the complete client hello, and the unsigned server hello, as defined in the Server signature section below.
 3. Server verification: The client checks the server message and displays the SHA-256 fingerprint of the server's Ed25519 public key. The user compares it with a trusted fingerprint. If the fingerprint is rejected or cannot be verified, the connection is closed. The client also verifies the server's signature and closes the connection if verification fails.
 4. Shared secret: Both parties independently calculate the X25519 shared secret using their own private key and the other party's public key. Both calculations must produce the same 32-byte secret:
 SS = X25519(sk_cli, server_pk) (client)
 SS = X25519(sk_srv, client_pk) (server)
 If the operation fails or produces an all-zero secret, the connection is closed.
 
+### Server signature
+
+The protocol identifier is the ASCII string ASCII("SiFT v0.7").
+
+The unsigned server hello, denoted ServerHelloUnsigned, is the first 104 bytes of ServerHello: the 8-byte header followed by server_pk (32), nonce_srv (32) and PK_srv (32), i.e., ServerHello without the 64-byte signature field. Its header is identical to the header of the final ServerHello, so its len field is 00 00 00 A8 (168), not 104, and ver = 00 07, typ = 00 02.
+
+The signed data is: SigData = ASCII("SiFT v0.7") || ClientHello || ServerHelloUnsigned
+
+The server calculates signature = Ed25519-Sign(SK_srv, SigData), where SigData is signed directly as the message (it is not hashed first). The client reconstructs SigData from the ClientHello it sent and the first 104 bytes of the ServerHello it received, and verifies the signature with PK_srv using Ed25519-Verify.
+
 ### Key derivation and confirmation
 
-1. Both parties concatenate the complete ClientHello and ServerHello messages, including headers and the server signature. They calculate a SHA-256 hash of the transcript, prefixed with ASCII("SiFT v0.7 transcript").
-2. Using the shared secret and transcript hash, they derive a pseudorandom key (PRK) with HKDF-Extract-SHA256. They then derive four independent 32-byte keys using HKDF-Expand-SHA256:
-- K_cli_to_srv and K_srv_to_cli for MTP encryption in each direction.
-- K_cli_finished and K_srv_finished for key confirmation.
-3. The client calculates an HMAC-SHA256 value using K_cli_finished and the transcript hash, then sends it in init_client_finished (40 bytes total). The server calculates the expected value and compares it with the received one. If they are different, the connection is closed.
-4. After successful verification, the server calculates its own HMAC-SHA256 value using K_srv_finished and sends it in init_server_finished (40 bytes total). The client verifies the value and closes the connection if verification fails.
+1. Both parties calculate the transcript hash H = SHA-256(ASCII("SiFT v0.7 transcript") || ClientHello || ServerHello) where ClientHello and ServerHello are the complete messages, including headers and the server signature. The prefix is part of the hash input. H is 32 bytes long.
+2. Using the shared secret and the transcript hash, they derive a pseudorandom key (PRK) with HKDF-Extract-SHA256, where the transcript hash is used as the salt and the shared secret is used as the input keying material: PRK = HKDF-Extract(salt = H, IKM = SS). They then derive four independent 32-byte keys using four separate HKDF-Expand-SHA256 calls with PRK, each with its own info string and output length L = 32:
+
+   ```
+   K_cli_to_srv  = HKDF-Expand(PRK, info = ASCII("SiFT v0.7 K_cli_to_srv"),  L = 32)
+   K_srv_to_cli  = HKDF-Expand(PRK, info = ASCII("SiFT v0.7 K_srv_to_cli"),  L = 32)
+   K_cli_finished = HKDF-Expand(PRK, info = ASCII("SiFT v0.7 K_cli_finished"), L = 32)
+   K_srv_finished = HKDF-Expand(PRK, info = ASCII("SiFT v0.7 K_srv_finished"), L = 32)
+   ```
+   - K_cli_to_srv and K_srv_to_cli for MTP encryption in each direction.
+   - K_cli_finished and K_srv_finished for key confirmation.
+3. The client calculates an HMAC-SHA256 value using K_cli_finished and the transcript hash, then sends it in init_client_finished (40 bytes total): client_finished = HMAC-SHA256(key = K_cli_finished, message = H) The server calculates the expected value and compares it with the received one (the comparison should be done in constant time). If they are different, the connection is closed.
+4. After successful verification, the server calculates its own HMAC-SHA256 value using K_srv_finished and sends it in init_server_finished (40 bytes total): server_finished = HMAC-SHA256(key = K_srv_finished, message = H). The client verifies the value and closes the connection if verification fails.
 5. The Init Protocol is complete only after both Finished messages have been successfully verified. The two directional MTP keys can then be used for secure communication.
 
 ### Errors
 
 A message with an incorrect version, type, or length, a rejected fingerprint, an invalid signature, an invalid shared secret, or an incorrect Finished value causes the receiving party to close the the connection with no MTP error message.
-
-### SiFT v0.7 Login, Commands, Upload and Download Protocols
-
-The Login, Commands, Upload and Download Protocols remain unchanged from SiFT v0.6. Their messages are carried by v0.7 MTP and protected using the session keys established by Init. The Login Protocol continues to authenticate the client using its username and password. 
 
 ## Examples
 ### Init Protocol message exchange
