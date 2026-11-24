@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/Users/appstyle/Documents/GitHub/crypto-proj1/SiFTv0.6/server/server.py", line 85, in <module>
+    server = Server()
+  File "/Users/appstyle/Documents/GitHub/crypto-proj1/SiFTv0.6/server/server.py", line 23, in __init__
+    self.server_socket.bind((self.server_ip, self.server_port))
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 49] Can't assign requested address
