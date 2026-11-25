@@ -7,3 +7,6 @@ server.log
 # uploaded files on the server; keep only the empty user folders
 SiFTv0.*/server/users/*/*
 !SiFTv0.*/server/users/*/.gitkeep
+
+# submission package, built from SiFTv0.7
+*.zip

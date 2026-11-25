@@ -2,6 +2,7 @@
 
 import sys, os, socket, cmd, getpass
 from Crypto.Hash import SHA256
+from siftprotocols.siftinit import SiFT_INIT, SiFT_INIT_Error
 from siftprotocols.siftmtp import SiFT_MTP, SiFT_MTP_Error
 from siftprotocols.siftlogin import SiFT_LOGIN, SiFT_LOGIN_Error
 from siftprotocols.siftcmd import SiFT_CMD, SiFT_CMD_Error
@@ -9,10 +10,8 @@ from siftprotocols.siftupl import SiFT_UPL, SiFT_UPL_Error
 from siftprotocols.siftdnl import SiFT_DNL, SiFT_DNL_Error
 
 # ----------- CONFIG -------------
-# server_ip = '127.0.0.1' # localhost
-server_ip = '192.168.20.64'
+server_ip = '127.0.0.1' # localhost
 server_port = 5150
-static_key = bytes(32) # static key for SiFT_MTP, must be 32 bytes (256 bits)
 # --------------------------------
 
 class SiFTShell(cmd.Cmd):
@@ -183,8 +182,24 @@ class SiFTShell(cmd.Cmd):
     def do_bye(self, arg):
         'Exit from the client shell: bye'
         print('Closing connection with server...')
-        sckt.close()
+        mtp.close()
         return True
+
+
+# displays the fingerprint of the server's key and asks the user to accept or reject it
+def accept_server_key(fingerprint):
+    print()
+    print('Fingerprint of the server key (SHA-256):')
+    print(fingerprint)
+    print('Compare it with the fingerprint received from the administrator of the server.')
+    yn = ''
+    while yn not in ('y', 'yes', 'n', 'no'):
+        try:
+            yn = input('Do you accept this key? (y/n) ').strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return False
+    return yn in ('y', 'yes')
 
 
 # --------------------------------------
@@ -199,7 +214,16 @@ if __name__ == '__main__':
     else:
         print('Connection to server established on ' + server_ip + ':' + str(server_port))
 
-    mtp = SiFT_MTP(sckt, static_key)
+    # Init Protocol: server authentication and establishment of the MTP keys
+    initp = SiFT_INIT(sckt)
+    try:
+        k_cli_to_srv, k_srv_to_cli = initp.handle_init_client(accept_server_key)
+    except SiFT_INIT_Error as e:
+        print('SiFT_INIT_Error: ' + e.err_msg)
+        sys.exit(1)
+
+    mtp = SiFT_MTP(sckt, key_send=k_cli_to_srv, key_recv=k_srv_to_cli)
+    del k_cli_to_srv, k_srv_to_cli
     loginp = SiFT_LOGIN(mtp)
 
     print()
