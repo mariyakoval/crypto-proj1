@@ -1,0 +1,142 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{hyperref}
+
+\setlist{nosep,leftmargin=*}
+\newcolumntype{A}{>{\raggedright\arraybackslash}p{4.8cm}}
+\newcolumntype{B}{>{\raggedright\arraybackslash}p{\dimexpr\linewidth-4.8cm-2\tabcolsep\relax}}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\hypersetup{hidelinks,pdftitle={SiFT v0.7: Changes and Design Choices}}
+
+\begin{document}
+{\Large\bfseries SiFT v0.7: Changes and Design Choices\par}
+\vspace{2pt}{\small 25 November 2026\par}
+
+\section*{Summary}
+SiFT v0.6 encrypted all traffic with a hard-coded all-zero key, so anybody who had
+the code could decrypt it. SiFT v0.7 adds the \textbf{Init Protocol}, which authenticates the server, establishes
+a fresh shared secret on every connection, and gives MTP keys derived from it. The client still logs
+in with a username and password, and the Login, Commands, Upload and Download protocols are
+unchanged. All tests pass: 44/44 Init checks, 30/30 MTP checks, and a full client/server session.
+
+\section{How the Init Protocol works}
+Init runs directly on TCP, before any MTP message.
+
+{\small\begin{verbatim}
+ Client                                                        Server
+   | --- init_client_hello:    client_pk, nonce_cli ------------> |
+   | <-- init_server_hello:    server_pk, nonce_srv, PK_srv, sig  |
+   |     verify sig, then show SHA-256(PK_srv): user accepts?     |
+   |     SS   = X25519(own ephemeral private key, peer's key)     |
+   |     keys = HKDF-SHA256(salt = transcript hash, IKM = SS)     |
+   | --- init_client_finished: HMAC(K_cli_finished, H) ---------> |
+   | <-- init_server_finished: HMAC(K_srv_finished, H) ---------- |
+   | ===================== MTP: login, commands ================= |
+\end{verbatim}}
+
+The signature covers the client hello and the rest of the server hello. The transcript hash $H$
+covers both complete messages. On any failed check, the connection is closed without an error message.
+
+\section{Design choices}
+{\small\begin{longtable}{@{}AB@{}}
+\toprule
+\textbf{Choice} & \textbf{Reasoning} \\
+\midrule
+\endhead
+Ephemeral X25519 key agreement
+  & Forward secrecy: the shared secret depends only on keys used for one connection, so stealing the
+    server's long-term key later does not reveal recorded sessions. Encrypting a secret under a
+    long-term key would not give this. \\
+Long-term Ed25519 key, used only for signing
+  & Authenticates the server's contribution and, because the client's hello is also signed, proves
+    freshness. A man in the middle can neither replace the ephemeral keys nor replay an old hello. \\
+User checks SHA-256(PK\_srv) on every connection
+  & There is no certificate authority, so trust comes from comparing the fingerprint with one
+    obtained from the administrator. No default answer accepts the key. The signature is verified
+    first, so the user is only asked about a key whose owner has proved possession of it. \\
+Fresh 32-byte nonces from both sides
+  & Together with the ephemeral keys, they make every connection and its keys unique. \\
+HKDF salted with the transcript hash
+  & Binds the keys to everything both parties saw. Separate labels give independent
+    keys, so the raw shared secret is never used as a key. \\
+Finished messages (HMAC)
+  & Each side proves that it has the same keys before the password is sent. \\
+Two 32-byte AES keys, one per direction
+  & The assignment asks for a 32-byte AES key; we derive one for each direction. With a single key, both sides
+    would use the same sequence numbers, so nonce uniqueness would rest on 6 random bytes, and
+    reflected messages would have a valid MAC. \\
+Client authentication stays in Login
+  & Required by the assignment. The password is sent only inside MTP, to the server whose key was accepted. \\
+Private key in an encrypted PKCS\#8 file
+  & Standard passphrase protection: PBKDF2-HMAC-SHA512 (210,000 iterations, 16-byte salt) and AES-256.
+    The server asks for the passphrase at startup and refuses to start without a valid key. \\
+Fixed message lengths and timeouts
+  & A wrong header is rejected before the body is read, and a silent or slow peer cannot block Init
+    forever (10 s; 180 s while the user checks the fingerprint). \\
+\bottomrule
+\end{longtable}}
+
+\section{What we changed}
+{\small\begin{longtable}{@{}AB@{}}
+\toprule
+\textbf{Where} & \textbf{Change} \\
+\midrule
+\endhead
+Specification
+  & Added the Init Protocol: security goals with reasons, assumptions, message formats, processing, key
+    derivation, key storage and error handling. Added a list of changes from v0.6, and hex
+    examples that work as test vectors. \\
+\texttt{siftinit.py} (new)
+  & The Init Protocol for both sides, and loading of the server's key file. \\
+\texttt{siftmtp.py}
+  & Version \texttt{00 07}; one key per direction instead of the static key; 12-byte nonce
+    \texttt{00 00 00 00\,||\,sqn\,||\,rnd} (the length recommended for GCM); a received \texttt{sqn} must be exactly the
+    next one, so deleted messages are also detected; \texttt{rsv} is checked; keys are dropped when the
+    connection is closed. \\
+\texttt{server.py}
+  & Asks for the passphrase, shows the fingerprint, runs Init before Login, and closes the connection
+    on every error. \\
+\texttt{client.py}
+  & Shows the fingerprint and asks the user, runs Init before asking for the password. \\
+\texttt{genkey.py}, \texttt{server\_key.pem} (new)
+  & Key generation script and the server's encrypted private key. \\
+Setup
+  & Both programs use \texttt{127.0.0.1}; pycryptodome $\geq$ 3.21.0 is required (for X25519); debug output is
+    off, because it printed passwords. \\
+\bottomrule
+\end{longtable}}
+
+\section{Testing}
+\begin{itemize}
+  \item \textbf{Specification}: every hex example was recomputed with a second cryptographic library.
+  \item \textbf{Init} (\texttt{test\_init.py}, 44/44): reproduces the specification's example byte for byte; flipping
+        a bit in any byte of any message is detected; also covers replaced keys, replays, low order
+        points, malformed messages, timeouts, and bad key files.
+  \item \textbf{MTP} (\texttt{test\_mtp.py}, 30/30): specification examples, and rejection of modified,
+        replayed, skipped, out-of-order and reflected messages.
+  \item \textbf{End to end}: the real programs, run from the extracted submission: wrong passphrase, rejected
+        key, wrong password, all shell commands, identical files after upload and download, and two
+        users at once.
+\end{itemize}
+
+\section{Known limitations}
+\begin{itemize}
+  \item \textbf{Trust depends on the user.} If the user accepts a fingerprint without checking it, an attacker
+        can impersonate the server.
+  \item \textbf{Memory erasure.} Python cannot overwrite immutable byte strings, so secrets are only released.
+  \item \textbf{After Init.} MTP has no timeout, and Login does not limit password guesses across connections.
+  \item \textbf{Demo key.} The server's key file and its passphrase are part of the submission, so the key must
+        not be used for anything else.
+\end{itemize}
+
+\end{document}
