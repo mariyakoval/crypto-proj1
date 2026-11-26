@@ -134,9 +134,9 @@ SiFT v0.7 Init messages have an 8-byte header, which is followed by the message 
 
 The header consists of the following fields:
 
-- __ver__: A 2-byte _version number_ field, which has the same meaning as in MTP. It must be `00 07`.
-- __typ__: A 2-byte _message type_ field. The types of Init messages are listed below. They are interpreted only within the Init Protocol and they are different from all MTP message types.
-- __len__: A 4-byte _message length_ field that contains the length of the entire message (including the header) in bytes (using big endian byte order).
+- __ver__: A 2-byte version number field, which has the same meaning as in MTP. It must be `00 07`.
+- __typ__: A 2-byte message type field. The types of Init messages are listed below. They are interpreted only within the Init Protocol and they are different from all MTP message types.
+- __len__: A 4-byte message length field that contains the length of the entire message (including the header) in bytes.
 
 Each message type has a fixed length:
 
@@ -149,8 +149,8 @@ Each message type has a fixed length:
 
 The body fields are the following:
 
-- __client_pk__, __server_pk__: The ephemeral X25519 public keys of the client and the server, respectively.
-- __nonce_cli__, __nonce_srv__: The fresh random nonces of the client and the server, respectively.
+- __client_pk__, __server_pk__: The ephemeral X25519 public keys of the client and the server.
+- __nonce_cli__, __nonce_srv__: The fresh random nonces of the client and the server.
 - __PK_srv__: The long-term Ed25519 public key of the server (raw 32-byte encoding).
 - __signature__: The Ed25519 signature of the server, specified below.
 - __client_finished__, __server_finished__: The key confirmation values of the client and the server, respectively, specified below.
