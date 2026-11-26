@@ -12,11 +12,7 @@ This document specifies version 0.7 of the Simple File Transfer (SiFT) protocol.
 
 SiFT allows the client and the server to communicate via a network and execute the above commands remotely. It assumes that the client and the server uses the TCP/IP protocol to establish a connection and to send data reliably to each other. By reliability, we mean that the bytes sent by a party arrive to the other party, and they arrive in the order that they were sent. The SiFT v0.7 server must listen and accept client connection requests on TCP port 5150.
 
-SiFT v0.6 protected messages with a cryptographically secured Message Transfer Protocol (MTP), but it used a static (hard coded) key. SiFT v0.7 fixes this weakness by adding a new sub-protocol, the Init Protocol, which establishes a fresh shared secret between the client and the server on each new TCP connection. The keys used by MTP are derived from this shared secret and replace the static key. The server authenticates itself in the Init Protocol with a long-term signing key, the public part of which is accepted or rejected by the user based on its SHA-256 hash.
-
-The server's long-term public signing key is denoted by PK_srv, and its corresponding private signing key is denoted by SK_srv.
-
-Throughout this document, || denotes the concatenation of byte strings, ASCII("...") denotes the ASCII encoding of a string (without any terminating byte), and all integers are encoded in big endian byte order unless stated otherwise.
+SiFT v0.6 protected messages with a cryptographically secured Message Transfer Protocol (MTP), but it used a static key. SiFT v0.7 fixes this weakness by adding a new sub-protocol, the Init Protocol, which establishes a fresh shared secret between the client and the server on each new TCP connection. The keys used by MTP are derived from this shared secret and replace the static key. The server authenticates itself in the Init Protocol with a long-term signing key, the public part of which is accepted or rejected by the user based on its SHA-256 hash. The server's long-term public signing key is denoted by PK_srv, and its corresponding private signing key is denoted by SK_srv.
 
 ## Overview of sub-protocols
 
