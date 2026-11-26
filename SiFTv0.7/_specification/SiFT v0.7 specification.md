@@ -75,13 +75,11 @@ The above guarantees hold under the following assumptions:
 
 The SiFT v0.7 Init Protocol uses the following cryptographic algorithms:
 
-- __X25519__ (RFC 7748) for key agreement. Public keys and the shared secret are 32 bytes long. Public keys are encoded as specified in RFC 7748 (u-coordinate in little endian byte order).
-- __Ed25519__ (pure Ed25519 as specified in RFC 8032, i.e., without pre-hashing and context) for the server's digital signature. Public keys are 32 bytes, signatures are 64 bytes long, encoded as specified in RFC 8032.
-- __SHA-256__ for calculating the hash of PK_srv (called fingerprint) and the transcript hash.
-- __HKDF__ with SHA-256 (RFC 5869) for key derivation.
-- __HMAC__ with SHA-256 (RFC 2104) for key confirmation. Values are 32 bytes long and they are not truncated.
-
-SK_srv is used only for signing in the SiFT v0.7 Init Protocol. It must not be used for any other purpose.
+- X25519 (RFC 7748) for key agreement. Public keys and the shared secret are 32 bytes long. 
+- Ed25519 (as specified in RFC 8032, without pre-hashing and context) for the server's digital signature. Public keys are 32 bytes, signatures are 64 bytes long.
+- SHA-256 for calculating the hash of PK_srv and the transcript hash.
+- HKDF with SHA-256 (RFC 5869) for key derivation.
+- HMAC with SHA-256 (RFC 2104) for key confirmation. Values are 32 bytes long.
 
 ### Server key management
 
