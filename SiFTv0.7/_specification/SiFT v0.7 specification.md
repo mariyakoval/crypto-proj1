@@ -42,8 +42,8 @@ The Init Protocol authenticates the server to the client. The Login Protocol is 
 - The Init Protocol is added, and the static all-zero key of MTP is replaced with keys derived by the Init Protocol.
 - MTP uses a separate AES key in each direction, instead of a single key.
 - The version number in messages is `00 07`.
-- The AES-GCM nonce is extended from 8 to 12 bytes by prefixing it with four `00` bytes. This is the nonce length recommended for GCM, with which the initial counter block is formed directly from the nonce and no hashing of the nonce is needed.
-- A received sequence number must be exactly the next one, not just larger than the last one. As TCP is reliable and preserves the order of the bytes sent, a gap can only be caused by an attack.
+- The AES-GCM nonce is extended from 8 to 12 bytes by prefixing it with four `00` bytes. With this nonce length the initial counter block is formed directly from the nonce and no hashing of it is needed.
+- A received sequence number must be exactly the next one. 
 - The reserved field of the MTP header is verified by the receiver.
 - The Login, Commands, Upload, and Download Protocols are unchanged.
 
@@ -53,27 +53,23 @@ The SiFT v0.7 Init Protocol establishes a fresh shared secret between the client
 
 ### Security objectives and assumptions
 
-The attacker is assumed to have full control over the network: it can read, modify, delete, inject, replay, and re-order the bytes sent between the client and the server, and it can open connections to the server and accept connections from clients.
+The Init Protocol aims at providing the following security guarantees:
 
-Against such an attacker, the Init Protocol aims at providing the following security guarantees:
+- Server authentication: If the client completes Init, then it did so with the party that possesses SK_srv, because the server signs its own and the client's contributions, including the fresh client nonce and client public key. The client accepts PK_srv only after the user has checked its SHA-256 hash.
+- Secrecy of the shared secret: Only the client and the authenticated server can compute the shared secret and the derived keys, even if the attacker is active.The shared secret is the result of an X25519 key agreement, and a man-in-the-middle attacker cannot replace the server's X25519 public key, because it is signed, nor the client's, because the signature received by the client would then not match the client's own message.
+- Freshness: Each connection has new keys, and the compromise of the keys of one connection does not help in attacking another one. Both parties contribute a new X25519 key pair and a new 32-byte random nonce in every connection, and all of these are bound to the derived keys through the transcript hash.
+- Forward secrecy: An attacker that obtains SK_srv cannot decrypt connections recorded earlier. SK_srv is used only for signing. The shared secret depends only on ephemeral private keys, which are discarded as described below.
+- Integrity: The parties can complete Init only if they have seen exactly the same init messages. The server signature covers the client hello and the server hello, and the key derivation and the confirmation values depend on the hash of the complete transcript. 
+- Key confirmation: When Init is completed, each party knows that the other party has computed the same keys. Both parties send a MAC on the transcript hash with a key that is derived from the shared secret and used only for this purpose.
 
-- __Server authentication__: If the client completes Init, then it did so with the party that possesses SK_srv. _Why_: the client is going to send a password and files; it must know who will receive them. _How_: the server signs its own and the client's contributions, including the fresh client nonce and client public key. The client accepts PK_srv only after the user has checked its SHA-256 hash.
-- __Secrecy of the shared secret__: Only the client and the authenticated server can compute the shared secret and the derived keys, even if the attacker is active. _Why_: the security of all later messages depends on these keys. _How_: the shared secret is the result of an X25519 key agreement, and a man-in-the-middle attacker cannot replace the server's X25519 public key, because it is signed, nor the client's, because the signature received by the client would then not match the client's own message.
-- __Freshness and key independence__: Each connection has new keys, and the compromise of the keys of one connection does not help in attacking another one. _Why_: otherwise MTP messages recorded in one connection could be replayed in another one. _How_: both parties contribute a new X25519 key pair and a new 32-byte random nonce in every connection, and all of these are bound to the derived keys through the transcript hash.
-- __Forward secrecy__: An attacker that obtains SK_srv cannot decrypt connections recorded earlier. _Why_: SK_srv is used for a long time and it protects many connections. _How_: SK_srv is used only for signing. The shared secret depends only on ephemeral private keys, which are discarded as described below.
-- __Integrity of the handshake__: The parties can complete Init only if they have seen exactly the same init messages. _Why_: otherwise the attacker could influence the outcome, e.g., by changing the version number. _How_: the server signature covers the client hello and the server hello, and the key derivation and the confirmation values depend on the hash of the complete transcript. There is only one version and one set of algorithms, so there is nothing to negotiate and, hence, to downgrade.
-- __Key confirmation__: When Init is completed, each party knows that the other party has computed the same keys. _Why_: an unsuccessful key establishment must be detected before any password is sent. _How_: both parties send a MAC on the transcript hash with a key that is derived from the shared secret and used only for this purpose.
-
-The Init Protocol does __not__ authenticate the client: anybody can complete Init with the server. Client authentication is the responsibility of the Login Protocol. Protecting the username and the password by MTP binds them to the keys established with the authenticated server, so they cannot be learned or re-used in another connection by the attacker.
+The Init Protocol does not authenticate the client, because client authentication is the responsibility of the Login Protocol. Protecting the username and the password by MTP binds them to the keys established with the authenticated server, so they cannot be re-used in another connection by the attacker.
 
 The above guarantees hold under the following assumptions:
 
-- The user compares the displayed hash with a trusted one, obtained from the server's administrator via an independent and authentic channel (e.g., in person). If the user accepts a hash without checking it, then a man-in-the-middle attacker can impersonate the server, and no protocol can prevent this.
-- SK_srv is known only to the server. An attacker that obtains SK_srv can impersonate the server until PK_srv is revoked by the administrator, i.e., until users are told not to accept its hash anymore.
+- The user compares the displayed hash with a trusted one, obtained from the server's administrator via an independent and authentic channel, such as in person. If the user accepts a hash without checking it, then a man-in-the-middle attacker can impersonate the server.
+- SK_srv is known only to the server. An attacker that obtains SK_srv can impersonate the server until PK_srv is revoked by the administrator.
 - The client and the server computers are not compromised during the connection, and both have a cryptographically secure random number generator.
 - X25519, Ed25519, SHA-256, HKDF, HMAC, and AES-GCM are secure.
-
-The following are not among the objectives: protection against denial of service attacks (e.g., an attacker can always break a connection), hiding the length and timing of messages, hiding the identity of the server (PK_srv is sent in clear), and protection against quantum computers.
 
 ### Cryptographic algorithms and values
 
