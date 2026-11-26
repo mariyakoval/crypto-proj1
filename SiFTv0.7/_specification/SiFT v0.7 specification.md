@@ -83,7 +83,7 @@ The SiFT v0.7 Init Protocol uses the following cryptographic algorithms:
 
 ### Server key management
 
-The Ed25519 key pair of the server is generated once, before the server is started for the first time. The private key SK_srv must be stored in a file in encrypted form, under the protection of a passphrase (PKCS#8 EncryptedPrivateKeyInfo in PEM encoding, using a password-based key derivation function with a random salt and AES-256). The passphrase must not be stored together with the file; it should be asked from the operator when the server is started. For the purposes of this assignment, the passphrase is `ait-budapest`.
+The Ed25519 key pair of the server is generated once, before the server is started for the first time. The private key SK_srv must be stored in a file in encrypted form, under the protection of a passphrase (PKCS#8 EncryptedPrivateKeyInfo in PEM encoding, using a password-based key derivation function with a random salt and AES-256). For the purposes of this assignment, the passphrase is `ait-budapest`.
 
 The server loads SK_srv when it is started, and computes PK_srv from it. If the file does not exist, cannot be decrypted, or does not contain an Ed25519 private key, then the server must not accept connections. The server should display the fingerprint of PK_srv when it is started, such that the administrator can communicate it to the users.
 
