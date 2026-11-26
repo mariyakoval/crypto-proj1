@@ -1,5 +1,3 @@
-#python3
-
 import hmac, time
 from Crypto.Hash import SHA256, HMAC
 from Crypto.Protocol import DH
@@ -15,15 +13,13 @@ class SiFT_INIT_Error(Exception):
         self.err_msg = err_msg
 
 
-# computes the fingerprint of the server's public key (raw 32 bytes), as 64 hex characters
+# computes the fingerprint of the server's public key (raw 32 bytes)
 def fingerprint(pk_srv):
     return SHA256.new(pk_srv).hexdigest()
-
 
 # returns the raw 32-byte encoding of the public key that belongs to the given key
 def raw_public_key(key):
     return key.public_key().export_key(format='raw')
-
 
 # loads the server's Ed25519 private key from a passphrase protected PEM file
 def load_server_key(keyfile, passphrase):
@@ -51,9 +47,8 @@ class SiFT_INIT:
     def __init__(self, peer_socket):
 
         self.DEBUG = False
-        # --------- CONSTANTS ------------
-        self.msg_hdr_ver = b'\x00\x07'
 
+        self.msg_hdr_ver = b'\x00\x07'
         # Init header layout with ver | typ | len
         self.size_msg_hdr = 8
         self.size_msg_hdr_ver = 2
@@ -87,11 +82,11 @@ class SiFT_INIT:
 
         self.timeout = 10       # seconds to wait for a complete message
         self.timeout_user = 180 # same, when the user on the other side has to check the fingerprint
-        # --------- STATE ------------
+
         self.peer_socket = peer_socket
 
 
-    # aborts Init: closes the connection without sending any error message
+    # closes the connection without sending any error message
     def abort(self, err_msg):
         try:
             self.peer_socket.close()
@@ -121,7 +116,7 @@ class SiFT_INIT:
         return bytes_received
 
 
-    # receives a message, which must be of the expected type, and returns the complete message (with header)
+    # receives a message, which must be of the expected type, and returns the complete message with header
     def receive_msg(self, expected_type, timeout):
 
         deadline = time.monotonic() + timeout
@@ -151,11 +146,9 @@ class SiFT_INIT:
 
         return msg
 
-
     # builds the header of a message of the given type
     def build_msg_header(self, msg_type):
         return self.msg_hdr_ver + msg_type + self.msg_lens[msg_type].to_bytes(self.size_msg_hdr_len, byteorder='big')
-
 
     # sends a complete message
     def send_msg(self, msg):
@@ -173,11 +166,9 @@ class SiFT_INIT:
         except OSError:
             self.abort('Unable to send via peer socket')
 
-
     # generates an ephemeral X25519 key pair
     def generate_ephemeral_key(self):
         return ECC.generate(curve='Curve25519')
-
 
     # computes the X25519 shared secret
     def compute_shared_secret(self, sk, peer_pk):
@@ -190,11 +181,9 @@ class SiFT_INIT:
             self.abort('All-zero shared secret')
         return ss
 
-
     # computes the transcript hash from the complete hello messages
     def compute_transcript_hash(self, client_hello, server_hello):
         return SHA256.new(self.label_transcript + client_hello + server_hello).digest()
-
 
     # derives K_cli_to_srv, K_srv_to_cli, K_cli_finished, K_srv_finished from the shared secret
     def derive_keys(self, ss, transcript_hash):
@@ -203,11 +192,9 @@ class SiFT_INIT:
         return tuple(HKDF(ss, self.size_key, transcript_hash, SHA256, context=label) for label in
                      (self.label_cli_to_srv, self.label_srv_to_cli, self.label_cli_finished, self.label_srv_finished))
 
-
     # computes a key confirmation value
     def compute_finished(self, key, transcript_hash):
         return HMAC.new(key, transcript_hash, digestmod=SHA256).digest()
-
 
     # Init is complete: MTP works without timeouts on the same socket
     def complete(self):
@@ -215,7 +202,6 @@ class SiFT_INIT:
             self.peer_socket.settimeout(None)
         except OSError:
             self.abort('Connection with peer is broken')
-
 
     # handles Init (to be used by the server)
     # server_key is the long-term Ed25519 private key
