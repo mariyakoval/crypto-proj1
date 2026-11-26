@@ -65,7 +65,7 @@ class SiFT_INIT:
         self.type_server_hello =    b'\x00\x02'
         self.type_client_finished = b'\x00\x03'
         self.type_server_finished = b'\x00\x04'
-        # each message type has a fixed length (including the header)
+        # each message type has a fixed length, including the header
         self.msg_lens = {
             self.type_client_hello:    self.size_msg_hdr + self.size_pk + self.size_nonce,
             self.type_server_hello:    self.size_msg_hdr + self.size_pk + self.size_nonce + self.size_pk + self.size_signature,
@@ -137,12 +137,10 @@ class SiFT_INIT:
 
         msg = msg_hdr + self.receive_bytes(msg_len - self.size_msg_hdr, deadline)
 
-        # DEBUG 
         if self.DEBUG:
             print('Init message received (' + str(len(msg)) + '):')
             print(msg.hex())
             print('------------------------------------------')
-        # DEBUG 
 
         return msg
 
@@ -153,12 +151,10 @@ class SiFT_INIT:
     # sends a complete message
     def send_msg(self, msg):
 
-        # DEBUG 
         if self.DEBUG:
             print('Init message to send (' + str(len(msg)) + '):')
             print(msg.hex())
             print('------------------------------------------')
-        # DEBUG 
 
         try:
             self.peer_socket.settimeout(self.timeout)
@@ -188,7 +184,6 @@ class SiFT_INIT:
     # derives K_cli_to_srv, K_srv_to_cli, K_cli_finished, K_srv_finished from the shared secret
     def derive_keys(self, ss, transcript_hash):
 
-        # HKDF performs both Extract and Expand, where Extract has the same input (hence, the same PRK) in each call
         return tuple(HKDF(ss, self.size_key, transcript_hash, SHA256, context=label) for label in
                      (self.label_cli_to_srv, self.label_srv_to_cli, self.label_cli_finished, self.label_srv_finished))
 
@@ -203,9 +198,6 @@ class SiFT_INIT:
         except OSError:
             self.abort('Connection with peer is broken')
 
-    # handles Init (to be used by the server)
-    # server_key is the long-term Ed25519 private key
-    # returns the 32-byte MTP keys (K_cli_to_srv, K_srv_to_cli)
     def handle_init_server(self, server_key):
 
         # client hello
@@ -241,10 +233,6 @@ class SiFT_INIT:
         self.complete()
         return k_cli_to_srv, k_srv_to_cli
 
-
-    # handles Init (to be used by the client)
-    # accept_key(fingerprint) must return True only if the user explicitly accepts the server's key
-    # returns the 32-byte MTP keys (K_cli_to_srv, K_srv_to_cli)
     def handle_init_client(self, accept_key):
 
         # client hello

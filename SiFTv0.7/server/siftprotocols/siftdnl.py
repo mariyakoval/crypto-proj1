@@ -24,12 +24,10 @@ class SiFT_DNL:
     # cancels file download by the client (to be used by the client)
     def cancel_download_client(self):
         
-        # DEBUG 
         if self.DEBUG:
             print('Outgoing payload (' + str(len(self.cancel)) + '):')
             print(self.cancel[:max(512, len(self.cancel))])
             print('------------------------------------------')
-        # DEBUG 
 
         # trying to send a download request to cancel file download
         try:
@@ -41,12 +39,10 @@ class SiFT_DNL:
     # handles file download at the client (to be used by the client)
     def handle_download_client(self, filepath):
         
-        # DEBUG 
         if self.DEBUG:
             print('Outgoing payload (' + str(len(self.ready)) + '):')
             print(self.ready[:max(512, len(self.ready))])
             print('------------------------------------------')
-        # DEBUG 
 
         # trying to send a download request to start file download
         try:
@@ -70,12 +66,10 @@ class SiFT_DNL:
                 except SiFT_MTP_Error as e:
                     raise SiFT_DNL_Error('Unable to receive download response --> ' + e.err_msg)
 
-                # DEBUG 
                 if self.DEBUG:
                     print('Incoming payload (' + str(len(msg_payload)) + '):')
                     print(msg_payload[:max(512, len(msg_payload))])
                     print('------------------------------------------')
-                # DEBUG 
 
                 if msg_type not in (self.mtp.type_dnload_res_0, self.mtp.type_dnload_res_1) :
                     raise SiFT_DNL_Error('Download response expected, but received something else')
@@ -100,12 +94,10 @@ class SiFT_DNL:
         except SiFT_MTP_Error as e:
             raise SiFT_DNL_Error('Unable to receive download request --> ' + e.err_msg)
 
-        # DEBUG 
         if self.DEBUG:
             print('Incoming payload (' + str(len(msg_payload)) + '):')
             print(msg_payload[:max(512, len(msg_payload))].decode('utf-8'))
             print('------------------------------------------')
-        # DEBUG 
 
         if msg_type != self.mtp.type_dnload_req:
             raise SiFT_DNL_Error('Download request expected, but received something else')
@@ -123,12 +115,10 @@ class SiFT_DNL:
                     if byte_count == self.size_fragment: msg_type = self.mtp.type_dnload_res_0
                     else: msg_type = self.mtp.type_dnload_res_1
 
-                    # DEBUG 
                     if self.DEBUG:
                         print('Outgoing payload (' + str(len(file_fragment)) + '):')
                         print(file_fragment[:max(512, len(file_fragment))])
                         print('------------------------------------------')
-                    # DEBUG 
 
                     # trying to download a fragment to the client
                     try:

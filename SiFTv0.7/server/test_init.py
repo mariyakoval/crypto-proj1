@@ -47,7 +47,6 @@ def make_pair():
     ia.DEBUG = ib.DEBUG = False
     return a, b, ia, ib
 
-# runs f in a thread; the result is stored in out[name]
 def start(out, name, f, *args):
     def run():
         try: out[name] = f(*args)

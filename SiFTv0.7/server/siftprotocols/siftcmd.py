@@ -212,12 +212,10 @@ class SiFT_CMD:
         except SiFT_MTP_Error as e:
             raise SiFT_CMD_Error('Unable to receive command request --> ' + e.err_msg)
 
-        # DEBUG 
         if self.DEBUG:
             print('Incoming payload (' + str(len(msg_payload)) + '):')
             print(msg_payload[:max(512, len(msg_payload))].decode('utf-8'))
             print('------------------------------------------')
-        # DEBUG 
 
         if msg_type != self.mtp.type_command_req:
             raise SiFT_CMD_Error('Command request expected, but received something else')
@@ -242,12 +240,10 @@ class SiFT_CMD:
         # building a command response
         msg_payload = self.build_command_res(cmd_res_struct)
 
-        # DEBUG 
         if self.DEBUG:
             print('Outgoing payload (' + str(len(msg_payload)) + '):')
             print(msg_payload[:max(512, len(msg_payload))].decode('utf-8'))
             print('------------------------------------------')
-        # DEBUG 
 
         # trying to send command response
         try:
@@ -276,12 +272,10 @@ class SiFT_CMD:
         # building a command request
         msg_payload = self.build_command_req(cmd_req_struct)
 
-        # DEBUG 
         if self.DEBUG:
             print('Outgoing payload (' + str(len(msg_payload)) + '):')
             print(msg_payload[:max(512, len(msg_payload))].decode('utf-8'))
             print('------------------------------------------')
-        # DEBUG 
 
         # trying to send command request
         try:
@@ -300,12 +294,10 @@ class SiFT_CMD:
         except SiFT_MTP_Error as e:
             raise SiFT_CMD_Error('Unable to receive command response --> ' + e.err_msg)
 
-        # DEBUG 
         if self.DEBUG:
             print('Incoming payload (' + str(len(msg_payload)) + '):')
             print(msg_payload[:max(512, len(msg_payload))].decode('utf-8'))
             print('------------------------------------------')
-        # DEBUG 
 
         if msg_type != self.mtp.type_command_res:
             raise SiFT_CMD_Error('Command response expected, but received something else')
@@ -316,7 +308,6 @@ class SiFT_CMD:
         except:
             raise SiFT_CMD_Error('Parsing command response failed')
 
-        # checking request_hash receiveid in the command response
         if cmd_res_struct['request_hash'] != request_hash:
             raise SiFT_CMD_Error('Verification of command response failed')
 

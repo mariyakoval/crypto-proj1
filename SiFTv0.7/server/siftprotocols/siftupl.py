@@ -57,12 +57,10 @@ class SiFT_UPL:
                 if byte_count == self.size_fragment: msg_type = self.mtp.type_upload_req_0
                 else: msg_type = self.mtp.type_upload_req_1
 
-                # DEBUG 
                 if self.DEBUG:
                     print('Outgoing payload (' + str(len(file_fragment)) + '):')
                     print(file_fragment[:max(512, len(file_fragment))])
                     print('------------------------------------------')
-                # DEBUG 
 
                 # trying to upload a fragment
                 try:
@@ -78,12 +76,10 @@ class SiFT_UPL:
         except SiFT_MTP_Error as e:
             raise SiFT_UPL_Error('Unable to receive upload response --> ' + e.err_msg)
 
-        # DEBUG 
         if self.DEBUG:
             print('Incoming payload (' + str(len(msg_payload)) + '):')
             print(msg_payload[:max(512, len(msg_payload))].decode('utf-8'))
             print('------------------------------------------')
-        # DEBUG 
 
         if msg_type != self.mtp.type_upload_res:
             raise SiFT_UPL_Error('Upload response expected, but received something else')
@@ -141,12 +137,10 @@ class SiFT_UPL:
         upl_res_struct['file_size'] = file_size
         msg_payload = self.build_upload_res(upl_res_struct)
 
-        # DEBUG 
         if self.DEBUG:
             print('Outgoing payload (' + str(len(msg_payload)) + '):')
             print(msg_payload[:max(512, len(msg_payload))].decode('utf-8'))
             print('------------------------------------------')
-        # DEBUG 
 
         # trying to send upload response
         try:

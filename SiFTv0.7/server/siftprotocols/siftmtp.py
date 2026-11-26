@@ -10,7 +10,6 @@ class SiFT_MTP_Error(Exception):
         self.err_msg = err_msg
 
 class SiFT_MTP:
-	# key_send and key_recv are the 32-byte AES keys established by the Init Protocol
 	def __init__(self, peer_socket, key_send, key_recv):
 
 		self.DEBUG = False
@@ -19,7 +18,6 @@ class SiFT_MTP:
 		self.version_minor = 7
 		self.msg_hdr_ver = b'\x00\x07'
 
-		# MTP header layout with ver | typ | len | sqn | rnd | rsv
 		self.size_msg_hdr = 16
 		self.size_msg_hdr_ver = 2
 		self.size_msg_hdr_typ = 2
@@ -29,8 +27,8 @@ class SiFT_MTP:
 		self.size_msg_hdr_rsv = 2 # reserved bytes for future use
 		self.msg_hdr_rsv = b'\x00\x00' # reserved bytes for future use value field
 		
-		self.size_msg_mac = 12 # size of the MAC tag
-		self.nonce_prefix = bytes(4) # the GCM nonce is 00 00 00 00 | sqn | rnd (12 bytes)
+		self.size_msg_mac = 12 
+		self.nonce_prefix = bytes(4) 
 
 		self.max_msg_size = 0xFFFF # len field is 2 bytes
 		self.max_sqn = 0xFFFF # sqn field is 2 bytes
@@ -147,7 +145,6 @@ class SiFT_MTP:
 		msg_epd = msg_body[:-self.size_msg_mac] # encrypted payload data
 		msg_mac = msg_body[-self.size_msg_mac:] # mac tag
 
-		# DEBUG 
 		if self.DEBUG:
 			print('MTP message received (' + str(msg_len) + '):')
 			print('HDR (' + str(len(msg_hdr)) + '): ' + msg_hdr.hex())
@@ -155,7 +152,6 @@ class SiFT_MTP:
 			print(msg_epd.hex())
 			print('MAC (' + str(len(msg_mac)) + '): ' + msg_mac.hex())
 			print('------------------------------------------')
-		# DEBUG 
 
 		# the sequence number must be exactly the next one
 		sqn = int.from_bytes(parsed_msg_hdr['sqn'], byteorder='big')
@@ -209,7 +205,6 @@ class SiFT_MTP:
 		cipher.update(msg_hdr)
 		msg_epd, msg_mac = cipher.encrypt_and_digest(msg_payload)
 
-		# DEBUG 
 		if self.DEBUG:
 			print('MTP message to send (' + str(msg_size) + '):')
 			print('HDR (' + str(len(msg_hdr)) + '): ' + msg_hdr.hex())
@@ -217,7 +212,6 @@ class SiFT_MTP:
 			print(msg_epd.hex())
 			print('MAC (' + str(len(msg_mac)) + '): ' + msg_mac.hex())
 			print('------------------------------------------')
-		# DEBUG 
 
 		# try to send
 		try:

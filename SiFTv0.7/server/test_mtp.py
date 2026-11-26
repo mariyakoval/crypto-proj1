@@ -2,12 +2,10 @@ import socket, sys
 from siftprotocols import siftmtp
 from siftprotocols.siftmtp import SiFT_MTP, SiFT_MTP_Error
 
-# MTP keys of the example connection in the v0.7 specification
 K_CLI_TO_SRV = bytes.fromhex('6999e8eb6d66683645547a2fd31fd96f8495d02aac33253ccac3830065fcec08')
 K_SRV_TO_CLI = bytes.fromhex('4ad3a6475fbd62e76609ca33e9d408c17ae32d0b083ab0b2b2644572fa37e129')
 h = bytes.fromhex
 
-# (name, hdr, payload, epd, mac) -- all taken from the examples in the v0.7 specification
 VECTORS = [
     ('login_req', '0007000000250001c5afb3c9ed9a0000', b'alice\naaa',
      '9a021e4ee5b29d7ef2',
@@ -118,7 +116,7 @@ def must_reject(name, tamper, pre=None):
         check(name, False)
     except SiFT_MTP_Error:
         a.settimeout(2)
-        try:    closed = (a.recv(1) == b'')   # peer closed -> EOF
+        try:    closed = (a.recv(1) == b'')   
         except Exception: closed = True
         check(name + ' (rejected, connection closed)', closed)
     a.close(); b.close()

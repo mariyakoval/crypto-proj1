@@ -1,8 +1,3 @@
-#python3
-
-# Generates the long-term Ed25519 key pair of the server (to be executed once, in the server folder).
-# The private key is saved in a file under the protection of a passphrase.
-
 import sys, os, getpass
 from Crypto.PublicKey import ECC
 from siftprotocols.siftinit import raw_public_key, fingerprint
