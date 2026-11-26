@@ -46,7 +46,7 @@ def load_server_key(keyfile, passphrase):
 class SiFT_INIT:
     def __init__(self, peer_socket):
 
-        self.DEBUG = False
+        self.DEBUG = True
 
         self.msg_hdr_ver = b'\x00\x07'
         # Init header layout with ver | typ | len
