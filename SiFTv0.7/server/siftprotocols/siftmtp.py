@@ -12,7 +12,7 @@ class SiFT_MTP_Error(Exception):
 class SiFT_MTP:
 	def __init__(self, peer_socket, key_send, key_recv):
 
-		self.DEBUG = False
+		self.DEBUG = True
 		# --------- CONSTANTS ------------
 		self.version_major = 0
 		self.version_minor = 7
