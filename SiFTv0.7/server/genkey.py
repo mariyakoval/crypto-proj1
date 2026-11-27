@@ -1,6 +1,6 @@
 import sys, os, getpass
 from Crypto.PublicKey import ECC
-from siftprotocols.siftinit import raw_public_key, fingerprint
+from siftprotocols.siftinit import raw_public_key, hash_public_key
 
 keyfile = 'server_key.pem'
 
@@ -26,4 +26,4 @@ if __name__ == '__main__':
 
     print('Private key is saved in ' + keyfile)
     print('Fingerprint of the server key (SHA-256):')
-    print(fingerprint(raw_public_key(key)))
+    print(hash_public_key(raw_public_key(key)))

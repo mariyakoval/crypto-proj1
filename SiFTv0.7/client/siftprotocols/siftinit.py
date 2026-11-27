@@ -8,13 +8,11 @@ from Crypto.Signature import eddsa
 
 
 class SiFT_INIT_Error(Exception):
-
     def __init__(self, err_msg):
         self.err_msg = err_msg
 
-
-# computes the fingerprint of the server's public key (raw 32 bytes)
-def fingerprint(pk_srv):
+# computes the hash of the server's public key (raw 32 bytes)
+def hash_public_key(pk_srv):
     return SHA256.new(pk_srv).hexdigest()
 
 # returns the raw 32-byte encoding of the public key that belongs to the given key
@@ -55,7 +53,7 @@ class SiFT_INIT:
         self.size_msg_hdr_typ = 2
         self.size_msg_hdr_len = 4
 
-        self.size_pk = 32        # X25519 and Ed25519 public keys
+        self.size_pk = 32 # X25519 and Ed25519 public keys
         self.size_nonce = 32
         self.size_signature = 64
         self.size_finished = 32
@@ -81,7 +79,7 @@ class SiFT_INIT:
         self.label_srv_finished = b'SiFT v0.7 K_srv_finished'
 
         self.timeout = 10       # seconds to wait for a complete message
-        self.timeout_user = 180 # same, when the user on the other side has to check the fingerprint
+        self.timeout_user = 180 # same, when the user on the other side has to check the hash
 
         self.peer_socket = peer_socket
 
@@ -114,7 +112,6 @@ class SiFT_INIT:
                 self.abort('Connection with peer is broken')
             bytes_received += chunk
         return bytes_received
-
 
     # receives a message, which must be of the expected type, and returns the complete message with header
     def receive_msg(self, expected_type, timeout):
@@ -191,7 +188,7 @@ class SiFT_INIT:
     def compute_finished(self, key, transcript_hash):
         return HMAC.new(key, transcript_hash, digestmod=SHA256).digest()
 
-    # Init is complete: MTP works without timeouts on the same socket
+    # Init is complete
     def complete(self):
         try:
             self.peer_socket.settimeout(None)
@@ -220,7 +217,7 @@ class SiFT_INIT:
         # key derivation
         transcript_hash = self.compute_transcript_hash(client_hello, server_hello)
         k_cli_to_srv, k_srv_to_cli, k_cli_finished, k_srv_finished = self.derive_keys(ss, transcript_hash)
-        del sk_srv, ss # not needed anymore
+        del sk_srv, ss 
 
         # client finished
         msg = self.receive_msg(self.type_client_finished, self.timeout_user)
@@ -257,14 +254,14 @@ class SiFT_INIT:
         except ValueError:
             self.abort('Verification of server signature failed')
 
-        if accept_key(fingerprint(pk_srv)) is not True:
+        if accept_key(hash_public_key(pk_srv)) is not True:
             self.abort('Server key was rejected by the user')
 
         # shared secret and key derivation
         ss = self.compute_shared_secret(sk_cli, server_pk)
         transcript_hash = self.compute_transcript_hash(client_hello, server_hello)
         k_cli_to_srv, k_srv_to_cli, k_cli_finished, k_srv_finished = self.derive_keys(ss, transcript_hash)
-        del sk_cli, ss # not needed anymore (in Python, this only drops the references)
+        del sk_cli, ss 
 
         # client finished
         self.send_msg(self.build_msg_header(self.type_client_finished) + self.compute_finished(k_cli_finished, transcript_hash))

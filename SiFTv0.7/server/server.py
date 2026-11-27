@@ -1,7 +1,7 @@
 #python3
 
 import sys, threading, socket, getpass
-from siftprotocols.siftinit import SiFT_INIT, SiFT_INIT_Error, load_server_key, raw_public_key, fingerprint
+from siftprotocols.siftinit import SiFT_INIT, SiFT_INIT_Error, load_server_key, raw_public_key, hash_public_key
 from siftprotocols.siftmtp import SiFT_MTP, SiFT_MTP_Error
 from siftprotocols.siftlogin import SiFT_LOGIN, SiFT_LOGIN_Error
 from siftprotocols.siftcmd import SiFT_CMD, SiFT_CMD_Error
@@ -18,7 +18,7 @@ class Server:
         self.server_rootdir = './users/'
         self.server_ip = '127.0.0.1' # localhost
         self.server_port = 5150
-        self.server_keyfile = 'server_key.pem' # passphrase protected long-term private key (see genkey.py)
+        self.server_keyfile = 'server_key.pem' # passphrase protected long-term private key (check genkey.py)
         # -------------------------------------------------------------
         # no connection is accepted without the server's long-term key
         try:
@@ -27,7 +27,7 @@ class Server:
             print('SiFT_INIT_Error: ' + e.err_msg)
             sys.exit(1)
         print('Fingerprint of the server key (SHA-256):')
-        print(fingerprint(raw_public_key(self.server_key)))
+        print(hash_public_key(raw_public_key(self.server_key)))
         self.server_socket = socket.socket(socket.AF_INET,socket.SOCK_STREAM)
         self.server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1) # allow reuse of the address to avoid "Address already in use" error when restarting the server
         self.server_socket.bind((self.server_ip, self.server_port))

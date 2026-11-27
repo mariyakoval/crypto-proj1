@@ -31,44 +31,42 @@ SiFT v0.7 has the following sub-protocols: Init Protocol, Message Transfer Proto
                           (=> : keys passed once, when Init is completed)
 ```
 
-The Init Protocol is executed immediately after a connection is established. It runs directly on top of TCP, because MTP cannot be used before its keys exist. The Init Protocol transfers the server's public signing key to the client, establishes a fresh shared secret, derives the keys used by MTP, and confirms that both parties have the same keys. The client displays the SHA-256 hash of the server's public key and asks the user to accept or reject the key.
+The Init Protocol is executed right after a connection is established. It runs directly on top of TCP, since MTP cannot be used before its keys exist. It transfers PK_srv to the client, establishes a fresh shared secret, derives the MTP keys from it, and checks that both parties ended up with the same keys. When Init is completed, the keys are passed to MTP.
 
-After the successful execution of Init, all messages are carried by the Message Transfer Protocol (MTP), which provides cryptographic protection to them. Messages are encrypted, their integrity and authenticity are protected, and sequence numbers are used to detect replayed, re-ordered, and deleted messages. 
+All other SiFT v0.7 messages are carried by the Message Transfer Protocol (MTP), which provides cryptographic protection to them. Messages are encrypted, their integrity is protected, and sequence numbers are used to detect replay attacks.
 
 The Init Protocol authenticates the server to the client. The Login Protocol is then used to authenticate the client to the server via a username / password mechanism, right after the successful completion of the Init Protocol. After the Login Protocol, the Commands Protocol is used to send file commands of the client to the server and responses to those commands. Moreover, the upload command is followed by the execution of the Upload Protocol, which is responsible for the actual upload of the selected file to the server, and the download command is followed by the execution of the Download Protocol, which is responsible for the actual download of the selected file from the server. All messages of the Login, Commands, Upload, and Download Protocols are cryptographically protected by MTP.
 
 ### Changes with respect to SiFT v0.6
 
 - The Init Protocol is added, and the static all-zero key of MTP is replaced with keys derived by the Init Protocol.
-- MTP uses a separate AES key in each direction, instead of a single key.
+- MTP uses a separate AES key in each direction.
 - The version number in messages is `00 07`.
-- The AES-GCM nonce is extended from 8 to 12 bytes by prefixing it with four `00` bytes. With this nonce length the initial counter block is formed directly from the nonce and no hashing of it is needed.
-- A received sequence number must be exactly the next one. 
-- The reserved field of the MTP header is verified by the receiver.
+- The AES-GCM nonce is extended from 8 to 12 bytes by prefixing it with four `00` bytes. 
+- A received sequence number must be exactly the next one, and the reserved header field is verified.
 - The Login, Commands, Upload, and Download Protocols are unchanged.
 
 ## SiFT v0.7 Init Protocol 
 
-The SiFT v0.7 Init Protocol establishes a fresh shared secret between the client and the server when a new connection is established. It uses ephemeral elliptic curve Diffie-Hellman key agreement based on X25519. The server authenticates the key exchange by signing the handshake transcript with its long-term Ed25519 private signing key. Both parties use HKDF-SHA256 to derive the MTP keys from the shared secret. Finally, they confirm that they have derived the same key material by exchanging confirmation messages.
+The SiFT v0.7 Init Protocol establishes a fresh shared secret between the client and the server whenever a new connection is opened. It uses an ephemeral X25519 key exchange, which the server authenticates by signing the handshake with its long-term Ed25519 key. The MTP keys are derived from the shared secret with HKDF-SHA256. Finally, the parties exchange confirmation values to check that they have derived the same keys.
 
 ### Security objectives and assumptions
 
 The Init Protocol aims at providing the following security guarantees:
 
-- Server authentication: If the client completes Init, then it did so with the party that possesses SK_srv, because the server signs its own and the client's contributions, including the fresh client nonce and client public key. The client accepts PK_srv only after the user has checked its SHA-256 hash.
-- Secrecy of the shared secret: Only the client and the authenticated server can compute the shared secret and the derived keys, even if the attacker is active.The shared secret is the result of an X25519 key agreement, and a man-in-the-middle attacker cannot replace the server's X25519 public key, because it is signed, nor the client's, because the signature received by the client would then not match the client's own message.
-- Freshness: Each connection has new keys, and the compromise of the keys of one connection does not help in attacking another one. Both parties contribute a new X25519 key pair and a new 32-byte random nonce in every connection, and all of these are bound to the derived keys through the transcript hash.
-- Forward secrecy: An attacker that obtains SK_srv cannot decrypt connections recorded earlier. SK_srv is used only for signing. The shared secret depends only on ephemeral private keys, which are discarded as described below.
+- Server authentication: The client is talking to the holder of SK_srv. The server signs the handshake, including the fresh values of the client, so an old signature cannot be replayed. The key itself is trusted only if the user accepts its SHA-256 hash.
+- Secrecy of the shared secret: Only the client and the server can compute the shared secret and the derived keys, even if the attacker is active. A man-in-the-middle attacker cannot replace the X25519 key of the server because it is signed.
+- Freshness and forward secrecy: Every connection uses new ephemeral keys and new random nonces, so the keys of one connection are useless for attacking another. SK_srv is used only for signing, so an attacker who steals it later cannot decrypt connections recorded earlier.
 - Integrity: The parties can complete Init only if they have seen exactly the same init messages. The server signature covers the client hello and the server hello, and the key derivation and the confirmation values depend on the hash of the complete transcript. 
-- Key confirmation: When Init is completed, each party knows that the other party has computed the same keys. Both parties send a MAC on the transcript hash with a key that is derived from the shared secret and used only for this purpose.
+- Key confirmation: Both parties prove that they derived the same keys if they have seen exactly the same Init messages.
 
-The Init Protocol does not authenticate the client, because client authentication is the responsibility of the Login Protocol. Protecting the username and the password by MTP binds them to the keys established with the authenticated server, so they cannot be re-used in another connection by the attacker.
+The Init Protocol does not authenticate the client, because client authentication is the responsibility of the Login Protocol. As the username and the password are protected by MTP, they are bound to the keys established with the authenticated server.
 
 The above guarantees hold under the following assumptions:
 
-- The user compares the displayed hash with a trusted one, obtained from the server's administrator via an independent and authentic channel, such as in person. If the user accepts a hash without checking it, then a man-in-the-middle attacker can impersonate the server.
-- SK_srv is known only to the server. An attacker that obtains SK_srv can impersonate the server until PK_srv is revoked by the administrator.
-- The client and the server computers are not compromised during the connection, and both have a cryptographically secure random number generator.
+- The user compares the displayed hash with one obtained from the administrator of the server through a trusted channel. If the user accepts a key without checking it, a man-in-the-middle attacker can impersonate the server.
+- SK_srv is known only to the server.
+- The computers of the client and the server are not compromised, and both have a cryptographically secure random number generator.
 - X25519, Ed25519, SHA-256, HKDF, HMAC, and AES-GCM are secure.
 
 ### Cryptographic algorithms and values
@@ -76,16 +74,16 @@ The above guarantees hold under the following assumptions:
 The SiFT v0.7 Init Protocol uses the following cryptographic algorithms:
 
 - X25519 (RFC 7748) for key agreement. Public keys and the shared secret are 32 bytes long. 
-- Ed25519 (as specified in RFC 8032, without pre-hashing and context) for the server's digital signature. Public keys are 32 bytes, signatures are 64 bytes long.
+- Ed25519 (RFC 8032, without pre-hashing and context) for the signature of the server. Public keys are 32 bytes, signatures are 64 bytes long.
 - SHA-256 for calculating the hash of PK_srv and the transcript hash.
 - HKDF with SHA-256 (RFC 5869) for key derivation.
 - HMAC with SHA-256 (RFC 2104) for key confirmation. Values are 32 bytes long.
 
 ### Server key management
 
-The Ed25519 key pair of the server is generated once, before the server is started for the first time. The private key SK_srv must be stored in a file in encrypted form, under the protection of a passphrase (PKCS#8 EncryptedPrivateKeyInfo in PEM encoding, using a password-based key derivation function with a random salt and AES-256). For the purposes of this assignment, the passphrase is `ait-budapest`.
+The Ed25519 key pair of the server is generated once, before the server is started for the first time. SK_srv must be stored in a file, encrypted under the protection of a passphrase (PKCS#8 EncryptedPrivateKeyInfo in PEM encoding, using a password-based key derivation function with a random salt and AES-256). For the purposes of this assignment, the passphrase is `ait-budapest`.
 
-The server loads SK_srv when it is started, and computes PK_srv from it. If the file does not exist, cannot be decrypted, or does not contain an Ed25519 private key, then the server must not accept connections. The server should display the fingerprint of PK_srv when it is started, such that the administrator can communicate it to the users.
+The server loads SK_srv when it is started and computes PK_srv from it. If the file does not exist, cannot be decrypted, or does not contain an Ed25519 private key, then the server must not accept connections. The server displays the SHA-256 hash of PK_srv when it is started, so that the administrator can pass it on to the users.
 
 ### Message exchange
 
@@ -159,13 +157,13 @@ In the rest of this section, ClientHello denotes the complete 72-byte init_clien
 
 ### Processing
 
-Each Init message is sent exactly once and in the order shown in the message exchange above. A receiving party first reads the 8-byte header, and verifies that ver is `00 07`, typ is the type of the single message expected at that point, and len is the fixed length of that message type. It reads the body only if these verifications are successful. Any failed verification is handled as described under Error handling.
+Each Init message is sent exactly once, in the order shown above. When a party receives a message, it first reads the 8-byte header and checks that ver is `00 07`, that typ is the type of the one message expected at that point, and that len is the fixed length of that type. The body is read only if these checks are successful. 
 
 1. __Client hello__: After establishing the TCP connection, the client generates an ephemeral X25519 key pair (sk_cli, client_pk) and a fresh 32-byte random nonce_cli, and sends the init_client_hello message.
 
 2. __Server hello__: When the server receives the init_client_hello message, it generates an ephemeral X25519 key pair (sk_srv, server_pk) and a fresh 32-byte random nonce_srv, computes the signature as specified below, and sends the init_server_hello message.
 
-3. __Server verification__: When the client receives the init_server_hello message, it verifies the signature with the received PK_srv. Only if the signature is correct, the client computes the fingerprint SHA-256(PK_srv), where the input is the raw 32-byte public key, displays it to the user as 64 hexadecimal characters, and asks the user to accept or reject the key. The client continues only if the user explicitly accepts the key. The question must be answered in every connection, and there must be no default answer that accepts the key.
+3. __Server verification__: When the client receives the init_server_hello message, it verifies the signature with the received PK_srv. Only if the signature is correct, the client computes the fingerprint SHA-256(PK_srv), where the input is the raw 32-byte public key, displays it to the user as 64 hexadecimal characters, and asks the user to accept or reject the key. The client continues only if the user explicitly accepts the key. The question must be answered in every connection, and there is no default answer.
 
 4. __Shared secret__: Both parties compute the shared secret SS from their own ephemeral private key and the ephemeral public key of the other party:
 
@@ -174,7 +172,7 @@ Each Init message is sent exactly once and in the order shown in the message exc
 	SS = X25519(sk_srv, client_pk)    (server)
 	```
 	
-	Both computations result in the same 32-byte value. If a public key is rejected by the X25519 implementation or the result is the all-zero value (i.e., a low order point was received), then the verification fails. 
+	Both computations result in the same 32-byte value. If the X25519 implementation rejects a public key, or if SS is all zero (which happens if a low order point was received), then Init is aborted. 
 
 5. __Key derivation__: Both parties compute the transcript hash and derive the keys as specified below.
 
@@ -182,13 +180,13 @@ Each Init message is sent exactly once and in the order shown in the message exc
 
 7. __Server finished__: When the server receives the init_client_finished message, it computes the expected value of client_finished and compares it to the received value in constant time. If they are equal, then the server computes server_finished and sends the init_server_finished message. With this, the Init Protocol is completed at the server.
 
-8. __Completion__: When the client receives the init_server_finished message, it computes the expected value of server_finished and compares it to the received value in constant time. If they are equal, then the Init Protocol is completed at the client.
+8. __Completion__: When the client receives the init_server_finished message, it computes the expected value of server_finished and compares it to the received one in constant time. If they are equal, the Init Protocol is completed at the client.
 
-The client must not send any MTP message (in particular, the login request, which contains the password) before Init is completed at the client. The server must not send or process any MTP message before Init is completed at the server.
+The client must not send any MTP message (in particular, the login request, which contains the password) before Init is completed at the client. Similarly, the server must not send or process any MTP message before Init is completed at the server.
 
 #### Server signature
 
-ServerHelloUnsigned denotes the first 104 bytes of ServerHello, i.e., ServerHello without the signature field. Its header is identical to the header of ServerHello, so its len field is `00 00 00 a8` (168), and not 104. The signed data (185 bytes) and the signature are the following:
+ServerHelloUnsigned denotes the first 104 bytes of ServerHello, such as ServerHello without the signature field. Its header is identical to the header of ServerHello, so its len field is `00 00 00 a8` (168), and not 104. The signed data (185 bytes) and the signature are the following:
 
 ```
 SigData   = ASCII("SiFT v0.7") || ClientHello || ServerHelloUnsigned
@@ -215,7 +213,7 @@ K_cli_finished = HKDF-Expand(PRK, info = ASCII("SiFT v0.7 K_cli_finished"), L = 
 K_srv_finished = HKDF-Expand(PRK, info = ASCII("SiFT v0.7 K_srv_finished"), L = 32)
 ```
 
-K_cli_to_srv and K_srv_to_cli are the 32-byte AES keys of MTP. A separate key is used in each direction, because the sequence numbers of the two directions overlap: with a single key, the uniqueness of the AES-GCM nonces would depend only on the 6-byte random values, and messages reflected to their sender would have a valid mac. K_cli_finished and K_srv_finished are used only for key confirmation.
+K_cli_to_srv and K_srv_to_cli are the 32-byte AES keys of MTP. A separate key is used for each direction, because the sequence numbers of the two directions overlap, and with a single key a message reflected back to its sender would have a valid mac. K_cli_finished and K_srv_finished are used only for key confirmation.
 
 #### Key confirmation
 
@@ -226,21 +224,21 @@ server_finished = HMAC-SHA256(key = K_srv_finished, message = H)
 
 #### Passing the keys to MTP and discarding secrets
 
-When Init is completed, K_cli_to_srv and K_srv_to_cli are passed to MTP. The client uses K_cli_to_srv for sending and K_srv_to_cli for receiving; the server uses K_srv_to_cli for sending and K_cli_to_srv for receiving. MTP starts with both its sending and receiving sequence numbers set to 0.
+When Init is completed, K_cli_to_srv and K_srv_to_cli are passed to MTP. The client uses K_cli_to_srv for sending and K_srv_to_cli for receiving, whereas the server uses K_srv_to_cli for sending and K_cli_to_srv for receiving. The sequence numbers of MTP start from 0 in both directions.
 
-The ephemeral private keys, SS, PRK, K_cli_finished, and K_srv_finished must be discarded when Init is completed or aborted, and the MTP keys must be discarded when the connection is closed. Discarding means that the party keeps no reference to the value and never uses it again; in addition, the memory should be overwritten if the programming language makes this possible (e.g., in Python, it is not possible for immutable byte strings, so there the memory is only released). None of these values may be written into files or logs.
+The ephemeral private keys, SS, PRK, K_cli_finished, and K_srv_finished are not needed after Init, so they must be discarded when Init is completed or aborted. The MTP keys must be discarded when the connection is closed. None of these values may be written to files or logs.
 
 #### Error handling
 
 Init is aborted if a message with an unexpected version, type, or length is received, the signature is invalid, the user rejects the key, the shared secret is invalid, a finished value is incorrect, the connection is broken, or a timeout expires. The party that detects the problem must close the connection without sending any error message, and it must not derive or use any keys of the aborted execution. The server must remain able to serve its other clients. A new attempt requires a new connection and a new execution of Init with new ephemeral keys and nonces.
 
-In order to not wait forever, a party should limit the time it waits for each Init message (e.g., 10 seconds). When waiting for init_client_finished, the server should use a longer limit (at least 2 minutes), because the user needs time for checking the fingerprint. 
+In order to not wait forever, a party should limit the time it waits for each Init message (e.g., to 10 seconds). When waiting for init_client_finished, the server should use a longer limit (at least 2 minutes), because the user needs time to check the hash.
 
 ## SiFT v0.7 Message Transfer Protocol 
 
 The SiFT v0.7 Message Transfer Protocol (MTP) uses cryptography to encrypt SiFT messages (i.e., commands and their arguments sent by the client to the server and the server's responses to them, as well as the files that are uploaded to or downloaded from the server), to protect their integrity, and to ensure their authenticity. MTP also uses sequence numbering of messages to protect against replay attacks. 
 
-More specifically, SiFT v0.7 MTP uses AES in GCM mode, which provides encryption, integrity protection, and origin authentication of MTP messages. The AES-GCM authentication tag covers all MTP message header fields and the encrypted payload. The header contains a message sequence number explicitly. SiFT v0.7 uses fresh session keys established by the Init Protocol for each TCP connection. Separate keys are used for messages sent in each direction.
+More specifically, SiFT v0.7 MTP uses AES in GCM mode, which provides encryption, integrity protection, and origin authentication of MTP messages. The AES-GCM authentication tag covers all MTP message header fields and the encrypted payload. The header contains a message sequence number explicitly. In this version of the protocol, AES-GCM uses the fresh 256-bit keys established by the Init Protocol, with a separate key for each direction.
 
 ### Message formats
 
@@ -292,15 +290,13 @@ The header is followed by the AES-GCM encrypted payload (__epd__) and the AES-GC
 
 ### Processing
 
-When a TCP connection is established by the client to the server (serving clients on TCP port 5150), the client and server must first execute the Init Protocol, as specified in the SiFT v0.7 Init Protocol section. The Init Protocol establishes fresh session keys and confirms that both parties possess the derived keys. No MTP messages may be sent or processed before the Init Protocol has completed successfully.
+When a TCP connection is established by the client to the server (serving clients on TCP port 5150), the client and the server first execute the Init Protocol. No MTP message may be sent or processed before Init is completed. After that, the first message the client must send is a login request (type `00 00`) message and, in case of successful authentication, the server must respond with a login response (type `00 10`) message. After the login exchange, the client sends command requests (type `01 00`) and the server responds with command responses (type `01 10`).
 
-After the Init Protocol, the first MTP message the client must send is a login request (type `00 00`) message and, in case of successful authentication, the server must respond with a login response (type `00 10`) message. After the login exchange, the client sends command requests (type `01 00`) and the server responds with command responses (type `01 10`).
+The Init Protocol provides two 32-byte AES keys:
+- K_cli_to_srv is used by the client to encrypt the messages it sends, and by the server to decrypt them.
+- K_srv_to_cli is used by the server to encrypt the messages it sends, and by the client to decrypt them.
 
-The Init Protocol derives separate 32-byte AES keys for the two directions:
-- K_cli_to_srv: used by the client to encrypt messages sent to the server and by the server to decrypt them;
-- K_srv_to_cli: used by the server to encrypt messages sent to the client and by the client to decrypt them.
-
-The sequence numbers are maintained independently for each direction. For each direction, the sending sequence number is initially zero and the first MTP message must use sqn = `00 01`. Each subsequent message sent in that direction must use the next sequence number, which is incremented by one. If the maximum value has been used, the connection must be closed and a new connection and Init Protocol exchange must be executed before sending further MTP messages. Hence, at most 65535 messages are protected with the same key, and as sequence numbers never repeat under the same key, the AES-GCM nonces never repeat either.
+Sequence numbers are kept separately for each direction. The first message in each direction must use sqn = `00 01`, and each further message must use the previous sequence number incremented by one. If the maximum value has been used, the connection must be closed, and a new connection with a new Init exchange is needed before more messages can be sent. This means that at most 65535 messages are protected by the same key, and as the sequence numbers never repeat under the same key, the AES-GCM nonces never repeat either.
 
 For building the MTP message that carries the login request, the client generates a fresh 6-byte random value r using a cryptographic random number generator and it fills in the message header fields as follows:
 - ver = `00 07`
@@ -310,9 +306,9 @@ For building the MTP message that carries the login request, the client generate
 - rnd = r (i.e., the 6-byte fresh random value generated before)
 - rsv = `00 00`
 
-The client then encrypts the login request payload and produces an authentication tag on the message header and the encrypted payload using AES in GCM mode with K_cli_to_srv. The AES-GCM nonce is the 12-byte string `00 00 00 00` || sqn || rnd. The complete 16-byte MTP header is supplied to AES-GCM as associated data (AAD), so that all header fields are authenticated. The MTP message carrying the login request is formed by concatenating the 16-byte message header, the encrypted payload (epd), and the 12-byte authentication tag (mac).
+The client then encrypts the payload of the login request and produces an authentication tag on the message header and the encrypted payload using AES in GCM mode with K_cli_to_srv and the 12-byte nonce `00 00 00 00` || sqn || rnd. The complete 16-byte header is given to AES-GCM as associated data, so all header fields are authenticated. The MTP message carrying the login request is formed by concatenating the 16-byte message header, the encrypted payload (epd), and the authentication tag (mac).
 
-When the server receives the login request message, it checks the version, message type, message length, reserved field, and sequence number in the header. It then verifies the mac and decrypts the epd field using AES in GCM mode with K_cli_to_srv, the nonce `00 00 00 00` || sqn || rnd obtained from the message header, and the complete header as AAD. The sequence number is accepted only if it is the next expected sequence number. The decrypted payload of the login request contains data (username and password) that allows the authentication of the client to the server.
+When the server receives the login request message, it checks the version, message type, message length, reserved field, and sequence number in the header. Then it verifies the mac and decrypts the epd field using AES in GCM mode with K_cli_to_srv, the nonce `00 00 00 00` || sqn || rnd (obtained from the message header), and the complete header as associated data. The decrypted payload of the login request contains data (username and password) that allows the authentication of the client to the server.
 
 For building the MTP message that carries the login response, the server generates a fresh 6-byte random value r' using a cryptographic random number generator. It fills in the message header fields as follows:
 - ver = `00 07`
@@ -322,20 +318,20 @@ For building the MTP message that carries the login response, the server generat
 - rnd = r' (i.e., the 6-byte fresh random value generated before)
 - rsv = `00 00`
 
-The server then encrypts the payload of the login response and produces an authentication tag on the message header and the encrypted payload using AES in GCM mode with K_srv_to_cli and the nonce `00 00 00 00` || sqn || rnd. The complete 16-byte header is supplied as AAD. The MTP message carrying the login response is formed by concatenating the 16-byte message header, the encrypted payload (epd), and the authentication tag (mac).
+The server then encrypts the payload of the login response and produces an authentication tag on the message header and the encrypted payload using AES in GCM mode with K_srv_to_cli and the nonce `00 00 00 00` || sqn || rnd. The complete header is given to AES-GCM as associated data. The MTP message carrying the login response is formed by concatenating the 16-byte message header, the encrypted payload (epd), and the authentication tag (mac).
 
 All subsequent MTP messages are produced in the same way as described above: 
-- the message header is produced with the appropriate message type (depending on the payload to be sent), the appropriate length, the next sending sequence number, a fresh 6-byte random value, and rsv = `00 00`;
-- the encrypted payload and the mac fields are produced by processing the header and the payload with AES in GCM mode, using the appropriate directional key, the nonce `00 00 00 00` || sqn || rnd, and the complete header as AAD;
+- the message header is produced with the appropriate message type (depending on the payload to be sent), the appropriate length, the next sending sequence number, and a fresh 6-byte random value,
+- the encrypted payload and the mac fields are produced by processing the message header and the payload with AES in GCM mode using the key of the sending direction, the nonce `00 00 00 00` || sqn || rnd, and the complete header as associated data,
 - the message is sent and the sending sequence number is updated to the sequence number of the message just sent.
 
 When such an MTP message is received, the receiving party 
-- verifies that ver is `00 07`, typ is one of the types listed above, len is at least 28, and rsv is `00 00`;
-- verifies that the sequence number sqn is exactly the next expected sequence number for the direction in which the message was sent;
-- verifies the mac and decrypts the encrypted payload using AES in GCM mode with the appropriate directional key, the nonce `00 00 00 00` || sqn || rnd, and the complete header as AAD;
-- only if all verifications are successful, updates the stored receiving sequence number to the sequence number received in the message header and passes the decrypted payload to the relevant application protocol.
+- verifies that ver is `00 07`, typ is one of the types listed above, len is at least 28, and rsv is `00 00`,
+- verifies that the sequence number sqn in the message is exactly the next expected one (i.e., the last received sequence number plus one), 
+- verifies the mac and decrypts the encrypted payload with AES in GCM mode using the key of the receiving direction, the nonce `00 00 00 00` || sqn || rnd, and the complete header as associated data, and
+- if all verifications are successful, the stored receiving sequence number is set to the sqn value received in the message header and the payload is passed on to the relevant protocol. The payload must not be used before its mac is verified.
 
-No part of the decrypted payload may be used before the mac has been verified. A message that does not pass all verifications must be silently discarded (no error message is sent in the MTP protocol) and the connection between the client and the server must be closed. Closing the connection is initiated by the receiving party that encountered the offending message. 
+A message that does not pass all verifications must be silently discarded (no error message is sent in the MTP protocol) and the connection between the client and the server must be closed. Closing the connection is initiated by the receiving party that encountered the offending message.
 
 ## SiFT v0.7 Login, Commands, Upload and Download Protocols
 
