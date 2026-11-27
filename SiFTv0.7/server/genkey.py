@@ -2,7 +2,7 @@ import sys, os, getpass
 from Crypto.PublicKey import ECC
 from siftprotocols.siftinit import raw_public_key, hash_public_key
 
-keyfile = 'server_key.pem'
+keyfile = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'server_key.pem') # make sure it is saved in the same directory as this script
 
 if __name__ == '__main__':
 
