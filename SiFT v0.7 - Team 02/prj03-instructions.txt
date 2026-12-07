@@ -1,0 +1,11 @@
+Instructions for the assignment PRJ03
+------------------------------------------------
+
+The goals of this project assignment are (i) to implement another team's SiFT v0.7 design specification and (ii) to evalaute the specification both in terms of security of the proposed Init Protocol and ease of its implementation (based on the provided specification).
+
+In principle, the specification should contain all necessary information for the implementation work, and it should be writtent in a style that is easy to interpret (both by humans and AI coding agents). However, if you encounter difficulties in interpreting the specification, then you can contact the other team and clarify issues.
+
+The tasks of your team are the following: (i) implement the given SiFT v0.7 specification; (ii) keep some record of the interactions (if any) with the design team (e.g., short text memos);
+(iii) think about the security properties of the proposed Init Protocol, try to identify potential weaknesses (perhaps even attacks); and (iv) evaluate the quality of the specification in terms of how much it supported your implementation work.
+
+As a solution to this assignment, you should submit a single zip file containing a "SiFT v0.7 - Team X" folder (where X is the ID number of the design team), which contains your implementation, the memos of your discussions with the design team, your security analysis of the implemented Init Protocol, and the brief evaluation of the quality of its specifictaion.
