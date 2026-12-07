@@ -1,0 +1,65 @@
+Evaluation of Team 02's SiFT v0.7 Specification
+================================================
+
+Overall Impression
+
+Team 02's specification was well written and gave us everything we needed to
+build a working implementation. The structure was logical, the crypto choices
+were clearly explained, and the worked examples at the end were very helpful
+for debugging. We did not need to contact Team 02 for any clarifications.
+
+
+What Worked Well
+
+The spec starts with a high-level overview of how the sub-protocols relate to
+each other, which made it easy to understand the big picture before diving
+into the details. The attacker model and security goals section was a nice
+touch, since it told us what the protocol is trying to achieve and what it
+explicitly does not try to do.
+
+The message format section was clear and specific. Field sizes, byte orderings,
+and encoding rules were all stated explicitly. Having the payload lengths
+calculated (129 bytes for init_req, 347 bytes for init_res) made it easy to
+verify our implementation was building messages correctly.
+
+The worked examples in the Examples section were probably the most useful part
+of the spec. Having concrete hex values for Z, the transcript hash, and the
+MTP key let us write test vectors and check our crypto implementation step by
+step. The login request example with the encrypted payload and MAC was
+especially helpful, since it let us verify that our AES-GCM encryption was
+producing the right output with the derived key.
+
+The processing section gave a clear step-by-step walkthrough of what each side
+does, in what order. This made the implementation straightforward to structure.
+
+The design rationale section was a nice addition. It explained why ephemeral
+DH was chosen over key transport or unauthenticated DH, which helped us
+understand the reasoning behind the design decisions.
+
+
+Minor Issues
+
+The spec says the nonce for AES-GCM is sqn+rnd (8 bytes). AES-GCM normally
+takes a 12-byte nonce. The spec does not say how to handle this difference.
+We ended up letting PyCryptodome handle the padding internally, which works,
+but it would have been helpful to have this called out explicitly.
+
+The signed_data construction references "init_res_tbs" which is defined inline
+as the init_res payload up to but not including the newline before the
+signature. This was clear enough, but we had to read it twice to make sure we
+understood exactly which newline it meant. A small diagram or a hex example of
+the signed_data would have been helpful.
+
+The spec mentions that implementations "should" provide a tool for generating
+the server key pair, but does not specify the exact format or passphrase
+requirements beyond "PKCS#8 encrypted private key format in a PEM file." We
+used "ait-budapest" as the passphrase to match the existing codebase, but the
+spec could have been more explicit about this.
+
+
+Conclusion
+
+This was a good specification to work from. The level of detail was appropriate
+and the examples made debugging much easier than it would have been otherwise.
+We were able to implement the full protocol without needing to ask Team 02 any
+questions, which speaks to the quality of the writing.

@@ -1,0 +1,152 @@
+Security Analysis of Team 02's SiFT v0.7 Init Protocol
+=======================================================
+
+1. Overview
+
+Team 02's Init Protocol establishes a session key between the client and server
+using ephemeral X25519 Diffie-Hellman key exchange, with the server signing its
+response using a long-term Ed25519 key. The derived key is then used by MTP to
+encrypt all subsequent messages with AES-GCM. This analysis looks at what
+security properties the protocol achieves and where potential weaknesses exist.
+
+
+2. Security Properties Achieved
+
+2.1 Forward Secrecy
+
+Because both sides generate fresh ephemeral X25519 key pairs for every
+connection, the shared secret Z is different each time. Even if the server's
+long-term Ed25519 signing key is compromised in the future, an attacker who
+recorded past traffic cannot recover past session keys. The ephemeral private
+keys are deleted after key derivation, so there is nothing left to compromise.
+This is the same approach TLS 1.3 uses, and it is one of the strongest points
+of this design.
+
+2.2 Server Authentication
+
+The server signs the init_res using its long-term Ed25519 key. The signed data
+includes the full init_req payload, the server random, the server's ephemeral
+DH public key, and PK_srv itself. This binds the signature to the specific
+handshake, so a replayed or modified message will not pass verification. The
+client can be confident it is talking to whoever holds the Ed25519 private key.
+
+2.3 Key Freshness
+
+Both parties contribute their own random values (client_random, server_random)
+and their own ephemeral DH keys. The key derivation uses HKDF with both randoms
+as salt and a transcript hash as part of the info string. This means every
+session produces a unique key, and neither side can force the other to reuse an
+old one.
+
+2.4 Handshake Integrity
+
+The transcript hash (SHA-256 of init_req_payload + init_res_payload) is included
+in the HKDF info parameter. If an attacker modifies any part of either init
+message, the two sides will compute different transcript hashes and therefore
+different keys. The first encrypted message (login request) will then fail MAC
+verification, and the connection gets closed. So any tampering is detected.
+
+2.5 Key Confirmation
+
+There are no explicit key confirmation messages. Instead, the protocol relies on
+implicit confirmation: if the login request's AES-GCM MAC verifies on the
+server, both sides have the same key. If not, the connection is dropped. This
+works fine in practice, though it means the server does not know whether the
+client has the right key until it receives the login request.
+
+
+3. Potential Weaknesses and Concerns
+
+3.1 No Client Authentication in the Init Protocol
+
+The Init Protocol only authenticates the server. The client is not authenticated
+until the Login Protocol, which uses a username and password. This means the
+server will perform key generation and a DH computation for any client that
+connects, even a malicious one. While Team 02 acknowledges this as a non-goal,
+it does open up a resource exhaustion vector: an attacker could open many
+connections and force the server to do a lot of crypto work. In practice this
+is not a big deal because X25519 and Ed25519 are fast operations, but it is
+worth noting.
+
+3.2 Trust on First Use (TOFU) Problem
+
+The client does not know the server's public key ahead of time. It receives
+PK_srv in the init_res and shows the user a fingerprint to verify. This is
+basically the same model as SSH: the user has to manually check the fingerprint
+the first time. If the user just hits "y" without actually checking, a
+man-in-the-middle could substitute their own key and intercept everything.
+
+The spec mentions that implementations could store accepted fingerprints and
+only ask the user when the fingerprint changes (like SSH does), but this is not
+required. Without that, users have to verify the fingerprint every single time
+they connect, which most people will not do carefully after the first few times.
+
+3.3 No Protection Against Replay of the Full Handshake
+
+The init messages themselves are sent in cleartext with no MAC at the MTP level.
+Their integrity is protected indirectly by the signature and the transcript hash.
+However, an attacker could potentially replay an entire recorded handshake
+(both init_req and init_res). This would not actually help the attacker because
+they would not know the resulting session key (they do not have the ephemeral
+private keys), but it could cause confusion or denial of service. The fresh
+random values in each message make an exact replay unlikely to cause real harm.
+
+3.4 Sequence Number Limitation
+
+The protocol uses a 2-byte sequence number, which limits each direction to
+65535 messages per connection. After that, the connection must be closed and a
+new one started. For a file transfer protocol this is probably fine, since you
+would have to transfer a lot of data to hit that limit (each 1KB chunk is one
+message, so roughly 64MB per direction before you run out). But for a very
+long-lived connection transferring many files, this could be a limitation.
+
+3.5 No Rekeying Mechanism
+
+Related to the above, there is no way to derive a new key without closing the
+connection and starting over. If a connection is used for a long time, all the
+data is protected under a single key. Modern protocols like TLS 1.3 support
+rekeying to limit the amount of data encrypted under one key. With AES-GCM and
+a 32-byte key, the practical risk is low, but it is a design limitation.
+
+3.6 Nonce Construction
+
+AES-GCM nonces are constructed as sqn + rnd (8 bytes: 2-byte sequence number
+concatenated with 6-byte random). AES-GCM normally uses a 12-byte nonce, but
+here only 8 bytes are used. This is padded to 12 bytes internally by GCM. The
+8-byte nonce space is large enough to avoid collisions given the 65535-message
+limit per connection, so this is not a practical concern, but it is a departure
+from the more common 12-byte nonce construction.
+
+3.7 Single Key for Both Directions
+
+The protocol derives a single MTP key used by both the client and the server.
+Some protocols derive separate keys for each direction to provide better
+isolation. Here, if something went wrong with nonce generation and the same
+nonce were used in both directions, AES-GCM security could be compromised.
+The sequence numbers make this unlikely (both sides start at sqn=2 for
+encrypted messages, but the random component differs), and in practice this
+is not a real attack. Still, using directional keys would be a more cautious
+design choice.
+
+
+4. Comparison with Standard Approaches
+
+The overall design closely follows the server-authenticated handshake from
+TLS 1.3. The use of ephemeral X25519 for forward secrecy, Ed25519 for server
+authentication, and HKDF-SHA256 for key derivation are all standard, well-
+studied choices. The main simplification compared to TLS 1.3 is the lack of
+a full key schedule (TLS derives multiple keys for different purposes), the
+absence of client certificates, and no rekeying support. For a simple file
+transfer protocol, these simplifications are reasonable.
+
+
+5. Conclusion
+
+Team 02's Init Protocol is a solid design that achieves its stated security
+goals. The choice of cryptographic primitives is good, forward secrecy is
+properly implemented, and the signature covers enough context to prevent
+common attacks. The main areas where the protocol could be stronger are the
+reliance on user fingerprint verification (which is a usability issue more than
+a cryptographic one), the single key for both directions, and the lack of
+rekeying. None of these are likely to cause problems in a classroom setting,
+and the overall security level is appropriate for the SiFT protocol.

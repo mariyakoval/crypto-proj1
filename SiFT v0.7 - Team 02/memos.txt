@@ -1,0 +1,11 @@
+Interaction Memos with Team 02
+==============================
+
+No interactions with Team 02 were necessary during the implementation. The
+specification was clear enough that we were able to implement the full Init
+Protocol and integrate it with the existing MTP, Login, Commands, Upload, and
+Download protocols without needing any clarifications.
+
+We verified our implementation against the test vectors provided in the spec
+(fingerprint, transcript hash, MTP key, and an encrypted login message), and
+all values matched after getting the basic structure right.
