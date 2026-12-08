@@ -1,11 +1,25 @@
 Interaction Memos with Team 02
 ==============================
 
-No interactions with Team 02 were necessary during the implementation. The
-specification was clear enough that we were able to implement the full Init
-Protocol and integrate it with the existing MTP, Login, Commands, Upload, and
-Download protocols without needing any clarifications.
+We didn't have to ask Team 2 for clarifications while implementing their specification.
+It was clear enough that we were able to implement the full Init Protocol and integrate it
+with the existing MTP, Login, Commands, Upload, and Download protocols. The structure of
+the dpecification made it easy to follow the changes made after SiFTv0.6. 
 
-We verified our implementation against the test vectors provided in the spec
-(fingerprint, transcript hash, MTP key, and an encrypted login message), and
-all values matched after getting the basic structure right.
+Changes or assumptions we made based on the specification description:
+1) The specification states that the receiving party "verifies if the sequence number sqn in 
+the message is larger than the last received sequence number". In the implementation,
+we checked whether the next sequence number is larger and is the next expected number 
+(e.g., previous sequence number plus one). Including this clarification in the implementation
+would make the protocol more straightforward for both humans and AI-coding agents and 
+add more replay protection.
+
+2) While not stated in the specification, we implemented message rejection if the length
+of the message is invalid, resulting in session termination. 
+
+3) We would also suggest adding that neither party may process application-level messages 
+before successful completion of the handshake.
+
+After getting the basic structure correctly, we were able to test it, and the methods suggested 
+by the team worked as expected. Examples provided in the spec also helped confirm 
+wehther the implementation works as expected. 
