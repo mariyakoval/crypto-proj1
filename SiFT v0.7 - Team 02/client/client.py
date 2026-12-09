@@ -216,8 +216,9 @@ if __name__ == '__main__':
     initp = SiFT_INIT(mtp)
     try:
         mtp_key = initp.handle_init_client(accept_key)
-    except SiFT_INIT_Error as e:
-        print('SiFT_INIT_Error: ' + e.err_msg)
+    except (SiFT_INIT_Error, SiFT_MTP_Error) as e:
+        print('Init error: ' + e.err_msg)
+        sckt.close()
         sys.exit(1)
 
     # Install the derived key into MTP

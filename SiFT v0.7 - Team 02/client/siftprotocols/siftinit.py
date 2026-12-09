@@ -7,12 +7,17 @@ Establishes a single 32-byte AES key for MTP using X25519 + Ed25519 + HKDF.
 """
 
 import hashlib
+import re
 from Crypto.PublicKey import ECC
 from Crypto.Protocol import DH
 from Crypto.Protocol.KDF import HKDF
 from Crypto.Hash import SHA256
 from Crypto.Signature import eddsa
 from Crypto.Random import get_random_bytes
+
+
+# Fields must contain lowercase hexadecimal digits only (bytes.fromhex alone would accept spaces)
+HEX_FIELD = re.compile(r'[0-9a-f]+')
 
 
 class SiFT_INIT_Error(Exception):
@@ -126,9 +131,7 @@ class SiFT_INIT:
                           ('server_ecdh_pk', server_ecdh_pk_hex),
                           ('server_pk', server_pk_hex),
                           ('signature', signature_hex)]:
-            try:
-                bytes.fromhex(val)
-            except ValueError:
+            if not HEX_FIELD.fullmatch(val):
                 raise SiFT_INIT_Error(name + ' contains invalid hex characters')
 
         # Decode binary values
@@ -224,9 +227,7 @@ class SiFT_INIT:
         # Validate hex characters
         for name, val in [('client_random', client_random_hex),
                           ('client_ecdh_pk', client_ecdh_pk_hex)]:
-            try:
-                bytes.fromhex(val)
-            except ValueError:
+            if not HEX_FIELD.fullmatch(val):
                 raise SiFT_INIT_Error(name + ' contains invalid hex characters')
 
         client_random = bytes.fromhex(client_random_hex)

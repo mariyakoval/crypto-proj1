@@ -262,8 +262,8 @@ class SiFT_MTP:
 
         # Verify sequence number: must be larger than last received
         sqn = int.from_bytes(parsed['sqn'], byteorder='big')
-        if sqn <= self.sqn_recv:
-            self.reject_msg('Message sequence number is not larger than the last one received')
+        if sqn != self.sqn_recv + 1:
+            self.reject_msg('Message sequence number is not the next expected one')
 
         # Decrypt and verify: nonce = sqn(2) + rnd(6) = 8 bytes
         nonce = parsed['sqn'] + parsed['rnd']
