@@ -25,14 +25,20 @@ does and in what order, which is again another good structure decision.
 a nice addition, especially if the team thinks the protocol will be updated in the future. 
 By including the rationale about choosing ephemeral DH over key transport or unauthenticated DH, 
 can help understand past reasoning about decisions and educate future design choices.
+6) While it is not required by the specification, it was good that the team specified that 
+the fingerprint can follow the TOFU principle, and only notify the user if it changes. It would at least partially
+solve the issue with users not always carefully checking the fingerprint. 
+
 
 
 Minor Issues
 
-1) The spec says the nonce for AES-GCM is sqn+rnd (8 bytes) but AES-GCM normally
-takes a 12-byte nonce. The spec does not say how to handle this difference, so we 
-ended up letting PyCryptodome handle the padding internally, which works,
-but it would have been helpful to have this called out explicitly.
+1) The spec defines the AES-GCM nonce as sqn+rnd (8 bytes), whereas GCM commonly uses 
+12-byte nonces. The spec does not state that the 8-byte value must be used as-is. PyCryptodome 
+accepts 8-byte nonces directly, so this worked for us, and the example login request let us 
+confirm it. Implementers using a library that requires 12-byte nonces could get incompatible 
+results, so an explicit sentence would help. (This nonce format is inherited from v0.5/v0.6, 
+so it is not specific to v0.7.)
 2) The signed_data construction references "init_res_tbs" which is defined inline
 as the init_res payload up to but not including the newline before the
 signature. This was clear enough, but we had to read it twice to make sure we

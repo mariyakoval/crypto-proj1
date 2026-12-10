@@ -7,13 +7,16 @@ with the existing MTP, Login, Commands, Upload, and Download protocols. The stru
 the dpecification made it easy to follow the changes made after SiFTv0.6. 
 
 Changes or assumptions we made based on the specification description:
-1) The specification states that the receiving party "verifies if the sequence number sqn in 
-the message is larger than the last received sequence number". In the implementation,
-we checked whether the next sequence number is larger and is the next expected number 
-(e.g., previous sequence number plus one). Including this clarification in the implementation
-would make the protocol more straightforward for both humans and AI-coding agents and 
-add more replay protection.
-
+1) The spec requires the receiver to check that sqn is larger than the last received sequence number. 
+We implemented a stricter check, where the receiver requires sqn == last_received + 1, and otherwise discards 
+the message and closes the connection. We did this because the stricter check also detects deleted 
+messages. With a plain "larger than" check, a dropped message goes unnoticed. 
+2) The spec defines the AES-GCM nonce as sqn+rnd (8 bytes), whereas GCM commonly uses 
+12-byte nonces. The spec does not state that the 8-byte value must be used as-is. PyCryptodome 
+accepts 8-byte nonces directly, so this worked for us, and the example login request let us 
+confirm it. Implementers using a library that requires 12-byte nonces could get incompatible 
+results, so an explicit sentence would help. (This nonce format is inherited from v0.5/v0.6, 
+so it is not specific to v0.7.)
 After getting the basic structure correctly, we were able to test it, and the methods suggested 
 by the team worked as expected. Examples provided in the spec also helped confirm 
 wehther the implementation works as expected. 
