@@ -35,7 +35,7 @@ by exchanging the first encrypted login messages.
 Potential weaknesses
 
 1. The most significant weakness is relying on users actually checking the server
-fingerprint to make sure it is correct. This is essential because if the user accepts
+fingerprint to make sure it is correct. This is the limitation stated by Team 2 explicitly. This is essential because if the user accepts
 an unverified fingerprint, the attacker can use the man-in-the-middle attack to 
 establish separate sessions with both parties and potentially obtain the 
 login password. The spec mentions that implementations could store accepted fingerprints and
