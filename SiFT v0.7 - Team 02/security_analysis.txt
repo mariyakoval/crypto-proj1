@@ -35,7 +35,7 @@ by exchanging the first encrypted login messages.
 Potential weaknesses
 
 1. The most significant weakness is relying on users actually checking the server
-fingerprint to make sure it is correct. This is essential because if the user accepts
+fingerprint to make sure it is correct. This is the limitation stated by Team 2 explicitly. This is essential because if the user accepts
 an unverified fingerprint, the attacker can use the man-in-the-middle attack to 
 establish separate sessions with both parties and potentially obtain the 
 login password. The spec mentions that implementations could store accepted fingerprints and
@@ -44,9 +44,13 @@ required. Without that, users have to verify the fingerprint every single time
 they connect, which most people will not do carefully after the first few times, so it is
 a good idea to make this implementation decision required.
 
-2. The protocol uses a 2-byte sequence number, so there could only be 65535 messages sent 
-per connection. This is a reasonable number and it should be plausible for a file transfer.
-However, it is worth noting that such a limitation exists.
+2. The 2-byte sequence number limits each direction of a connection to 65535 messages, 
+and the spec has no way to continue past that point except closing the connection and 
+running a new Init Protocol. We suggest adding a rekeying mechanism, similar to the KeyUpdate 
+message of TLS 1.3. Either party could send an encrypted key update message, after which both 
+derive a fresh key from the current key and reset the sequence numbers. This would remove the 
+message cap without a new handshake. A side benefit is that old keys could be deleted, which limits 
+the damage if a key is compromised later during a long session.
 
 3. The protocol uses a single MTP key which is used by both the client and the server. However,
 it could be an improvement to derive separate keys for each direction to provide better
@@ -55,18 +59,15 @@ security could be compromised, and while the sequence numbers make this very unl
 start at sqn=2 for encrypted messages, but the random component differs), using directional keys 
 would be a more cautious design choice.
 
-4. To create a protocol that closely follows the modern TLS 1.3, the team could suggest a rekeying
-mechanism. It is useful in case a connection is used for a long time, and rekeying would
-limit the amount of data encrypted under one key. For instance, instead of performing a
-full handshake again, either party can send an encrypted KeyUpdate signal to derive fresh encryption 
-keys from the existing session secret, thus limiting how much data is protected by a single key.
+4. The spec requires the receiver to check that sqn is larger than the last received sequence number. 
+We implemented a stricter check, where the receiver requires sqn == last_received + 1, and otherwise discards 
+the message and closes the connection. We did this because the stricter check also detects deleted 
+messages. With a plain "larger than" check, a dropped message goes unnoticed. 
 
-5. The specification states that the receiving party "verifies if the sequence number sqn in 
-the message is larger than the last received sequence number". In the implementation,
-we checked whether the next sequence number is larger and is the next expected number 
-(e.g., previous sequence number plus one). Including this clarification in the implementation
-would make the protocol more straightforward for both humans and AI-coding agents and 
-add more replay protection.
+5. We would suggest adding another implementation detail that the spec leaves open. The spec does not 
+say how long a party should wait for the next message. A client that connects and then sends nothing 
+can hold a server connection open indefinitely, so the spec should recommend a timeout for the Init 
+Protocol and for the login request. 
 
 
 Evaluation of the Specification
@@ -76,11 +77,5 @@ explains the protocol step by step, including message formats, cryptographic ope
 processing rules for both the client and server. Since it has exact descriptions of 
 field lengths, byte encodings, signature construction, and key derivation formula, we were able to
 implement the specification with little interpretation. The example provided was also valuable for 
-checking whether the implementation produced expected results.
-
-We would suggest adding some implementation details, such as sequence number updates or
-handling of malformed messages. The most difficult part was not interpreting the code,
-but rather making sure that the different components worked together correctly.
-
-
-
+checking whether the implementation produced expected results. The most difficult part was not interpreting the 
+specification, but rather making sure that the different components worked together correctly.

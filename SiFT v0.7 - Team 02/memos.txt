@@ -4,27 +4,19 @@ Interaction Memos with Team 02
 We didn't have to ask Team 2 for clarifications while implementing their specification.
 It was clear enough that we were able to implement the full Init Protocol and integrate it
 with the existing MTP, Login, Commands, Upload, and Download protocols. The structure of
-the dpecification made it easy to follow the changes made after SiFTv0.6. 
+the specification made it easy to follow the changes made after SiFTv0.6. 
 
 Changes or assumptions we made based on the specification description:
-1) The specification states that the receiving party "verifies if the sequence number sqn in 
-the message is larger than the last received sequence number". In the implementation,
-we checked whether the next sequence number is larger and is the next expected number 
-(e.g., previous sequence number plus one). Including this clarification in the implementation
-would make the protocol more straightforward for both humans and AI-coding agents and 
-add more replay protection.
+1) The spec requires the receiver to check that sqn is larger than the last received sequence number. 
+We implemented a stricter check, where the receiver requires sqn == last_received+1, and otherwise discards 
+the message and closes the connection. We did this because the stricter check also detects deleted 
+messages.
 
-2) While not stated in the specification, we implemented message rejection if the length
-of the message is invalid, resulting in session termination. 
+2) The server now waits at most 10 s per receive call for the init request because without this, a client that
+connects and sends nothing holds a server thread forever. The timeout is removed
+once the key is installed. This is our assumption, not present in the specification.
 
-3) We would also suggest adding that neither party may process application-level messages 
-before successful completion of the handshake.
-
-4) The server now waits at most 10 s per receive call for the init request because without this, a client that
-   connects and sends nothing holds a server thread forever. The timeout is removed
-   once the key is installed. This is our assumption, not present in the specification.
-
-5) The spec mentions that the fingerprint can follow TOFU principle, but it is not required,
+3) The spec mentions that the fingerprint can follow TOFU principle, but it is not required,
 so we did not implement it.
 
 After getting the basic structure correctly, we were able to test it, and the methods suggested 
