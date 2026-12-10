@@ -14,12 +14,6 @@ we checked whether the next sequence number is larger and is the next expected n
 would make the protocol more straightforward for both humans and AI-coding agents and 
 add more replay protection.
 
-2) While not stated in the specification, we implemented message rejection if the length
-of the message is invalid, resulting in session termination. 
-
-3) We would also suggest adding that neither party may process application-level messages 
-before successful completion of the handshake.
-
 After getting the basic structure correctly, we were able to test it, and the methods suggested 
 by the team worked as expected. Examples provided in the spec also helped confirm 
 wehther the implementation works as expected. 
