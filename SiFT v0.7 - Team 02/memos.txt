@@ -20,6 +20,13 @@ of the message is invalid, resulting in session termination.
 3) We would also suggest adding that neither party may process application-level messages 
 before successful completion of the handshake.
 
+4) The server now waits at most 10 s per receive call for the init request because without this, a client that
+   connects and sends nothing holds a server thread forever. The timeout is removed
+   once the key is installed. This is our assumption, not present in the specification.
+
+5) The spec mentions that the fingerprint can follow TOFU principle, but it is not required,
+so we did not implement it.
+
 After getting the basic structure correctly, we were able to test it, and the methods suggested 
 by the team worked as expected. Examples provided in the spec also helped confirm 
 wehther the implementation works as expected. 
